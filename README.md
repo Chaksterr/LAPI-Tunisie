@@ -1,4 +1,4 @@
-<h1><img src="web/static/logo.svg" alt="" width="44" align="middle">&nbsp; LAPI Tunisie</h1>
+<h1><img src="web/static/logo.svg" alt="" width="40" align="absmiddle">&nbsp;LAPI Tunisie</h1>
 
 Automatic recognition of Tunisian license plates, from the vehicle photo to the validated number. The system detects the vehicles, locates the plate, straightens it, reads its characters with a CRNN trained for this project, then checks the result against the Tunisian format.
 
@@ -8,12 +8,9 @@ Automatic recognition of Tunisian license plates, from the vehicle photo to the 
 ![OpenCV](https://img.shields.io/badge/OpenCV-preprocessing-5C3EE8?logo=opencv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white)
 
-```mermaid
-flowchart LR
-    A(["Vehicle photo"]) --> B["LAPI Tunisie"] --> C(["117 تونس 3989"])
-```
-
 ![Example of the full pipeline on one photo](figures/pipeline/full_pipeline_83.png)
+
+*One photo through the pipeline: detected vehicle, plate, straightened plate, and the text read.*
 
 ## Contents
 
@@ -227,7 +224,6 @@ LAPI-Tunisie/
 ├── figures/                notebook figures, sorted by step
 ├── labels/                 50 hand-labeled test photos
 ├── docs/                   pipeline steps 1 to 3 explained
-├── LAPI-Tunisie_v1.pdf     project paper
 └── requirements.txt
 ```
 
@@ -258,5 +254,3 @@ LAPI-Tunisie/
 **Mohamed Ali Djemal** and **Ahmed Chakcha**
 
 Course: Computer Vision · Faculty of Sciences of Sfax
-
-> **Note:** the project paper is available here: [LAPI-Tunisie_v1.pdf](LAPI-Tunisie_v1.pdf).
