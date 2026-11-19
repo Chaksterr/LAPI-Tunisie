@@ -8,9 +8,9 @@ Automatic recognition of Tunisian license plates, from the vehicle photo to the 
 ![OpenCV](https://img.shields.io/badge/OpenCV-preprocessing-5C3EE8?logo=opencv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white)
 
-![Example of the full pipeline on one photo](figures/pipeline/full_pipeline_83.png)
+![Example of the full pipeline on one photo](figures/pipeline/pipeline_example.png)
 
-*One photo through the pipeline: detected vehicle, plate, straightened plate, and the text read.*
+*One photo through the pipeline: detection of the vehicle and its plate, plate preprocessing, then reading and validation.*
 
 ## Contents
 
