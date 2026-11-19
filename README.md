@@ -50,13 +50,47 @@ In short: detection is no longer the problem (the right plate is found on all 50
 
 ```mermaid
 flowchart LR
-    IN(["Photo"]) --> S1["1. Enhancement<br/>(optional)"]
-    S1 --> S2["2. Vehicles<br/>YOLO11s"]
-    S2 --> S3["3. Plate<br/>YOLO11n"]
-    S3 --> S4["4. Preprocessing<br/>deskew"]
-    S4 --> S5["5. Reading<br/>CRNN + CTC"]
-    S5 --> S6["6. Validation<br/>Tunisian format"]
-    S6 --> OUT(["117 تونس 3989"])
+    IN(["Vehicle photo"])
+
+    subgraph PRE["Image"]
+        S1["<b>1 · Enhancement</b><br/>denoise · CLAHE · gamma<br/>optional, off by default"]
+    end
+
+    subgraph DET["Detection"]
+        S2["<b>2 · Vehicles</b><br/>YOLO11s<br/>pre-trained on COCO"]
+        S3["<b>3 · Plate</b><br/>YOLO11n<br/>fine-tuned"]
+    end
+
+    subgraph REC["Recognition"]
+        S4["<b>4 · Preprocessing</b><br/>crop · rotate · deskew"]
+        S5["<b>5 · Reading</b><br/>CRNN + CTC"]
+        S6{"<b>6 · Validation</b><br/>Tunisian format?"}
+    end
+
+    OK(["117 #8206;تونس#8206; 3989"])
+    KO(["marked uncertain"])
+
+    IN --> S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    S6 -- valid --> OK
+    S6 -- invalid --> KO
+
+    classDef io fill:#475569,stroke:#94a3b8,color:#ffffff
+    classDef optional fill:#f3f4f6,stroke:#9ca3af,color:#1b1f24,stroke-dasharray:5 4
+    classDef detect fill:#dbeafe,stroke:#1f5fbf,color:#0b2545
+    classDef read fill:#dcfce7,stroke:#1a7f37,color:#0b3d1c
+    classDef good fill:#1a7f37,stroke:#1a7f37,color:#ffffff
+    classDef bad fill:#fef3c7,stroke:#b45309,color:#5a2d00
+
+    class IN io
+    class S1 optional
+    class S2,S3 detect
+    class S4,S5,S6 read
+    class OK good
+    class KO bad
+
+    style PRE fill:none,stroke:#9ca3af,stroke-dasharray:3 3
+    style DET fill:none,stroke:#1f5fbf
+    style REC fill:none,stroke:#1a7f37
 ```
 
 | Step | Method | Function in [`anpr.py`](anpr.py) |
