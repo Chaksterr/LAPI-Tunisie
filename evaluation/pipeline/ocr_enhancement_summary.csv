@@ -1,0 +1,5 @@
+ocr,enhance,photos,plates_found,valid_format_pct,exact_match_pct,cer,seconds_per_photo
+easyocr,False,50,50,56.0,50.0,0.242,0.088
+crnn,False,50,50,100.0,88.0,0.025,0.045
+easyocr,True,50,50,54.0,42.0,0.247,1.248
+crnn,True,50,50,100.0,88.0,0.044,1.186

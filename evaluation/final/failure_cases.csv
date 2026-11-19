@@ -1,0 +1,7 @@
+file,truth,prediction,stage,cause,conf
+109.jpg,188T6748,130T6748,texte faux - format valide,"plaque penchée (+20°), chiffre faux",0.945
+139.jpg,171T9931,11T9931,texte faux - format valide,"plaque penchée (+11°), chiffre manquant",0.989
+55.jpg,81T5195,81T5185,texte faux - format valide,"plaque penchée (-17°), chiffre faux",0.927
+63.jpg,117T2343,117T2363,texte faux - format valide,chiffre faux,0.965
+75.jpg,167T2939,167T2908,texte faux - format valide,"plaque penchée (-12°), chiffre faux",0.887
+95.jpg,163T2542,163T648,texte faux - format valide,"plaque penchée (-18°), chiffre manquant",0.890

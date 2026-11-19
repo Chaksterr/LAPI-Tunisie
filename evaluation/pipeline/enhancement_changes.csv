@@ -1,0 +1,9 @@
+ocr,file,truth,without_enhancement,with_enhancement,effect
+easyocr,20.jpg,150T8207,1503T8207,150T8207,fixed
+easyocr,40.jpg,95T8216,95T8216,95T8215,broken
+easyocr,52.jpg,174T3289,174T3289,1743T3289,broken
+easyocr,53.jpg,190T1578,190T1578,190325T1578,broken
+easyocr,58.jpg,135T8168,135T8168,135T338168,broken
+easyocr,84.jpg,103T1827,103T1827,103T10272,broken
+crnn,75.jpg,167T2939,167T2908,167T2939,fixed
+crnn,83.jpg,192T4620,192T4620,11T574,broken

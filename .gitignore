@@ -1,0 +1,27 @@
+# Données : elles restent sur Kaggle, jamais sur GitHub
+data/
+*.zip
+
+# Clés et secrets
+.env
+kaggle.json
+
+# Fichiers temporaires
+__pycache__/
+.ipynb_checkpoints/
+runs/
+
+# Environnement Python local
+.venv/
+
+# Modèle de véhicules : téléchargé automatiquement au premier lancement (18 Mo)
+models/yolo11s.pt
+
+# Vidéos : trop lourdes, elles restent sur Kaggle
+videos/
+*.mp4
+*.avi
+
+# Documents de travail : ils restent en local
+docs/*
+!docs/pipeline-steps-1-3.md

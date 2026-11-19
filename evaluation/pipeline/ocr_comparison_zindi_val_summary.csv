@@ -1,0 +1,4 @@
+ocr,crops,exact_match_pct,cer,ms_per_plate
+EasyOCR,94,30.9,0.238,38.680
+CRNN (crop),94,94.7,0.009,3.281
+CRNN (deskewed),94,85.1,0.049,2.827

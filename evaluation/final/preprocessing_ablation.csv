@@ -1,0 +1,7 @@
+input,exact_match_pct_easyocr,exact_match_pct_crnn,cer_easyocr,cer_crnn
+aucun (gris),22.0,88.0,0.304,0.025
+CLAHE,44.0,88.0,0.221,0.018
+redressement,24.0,86.0,0.287,0.037
+redressement + CLAHE,48.0,82.0,0.232,0.050
+redressement + CLAHE + filtre,48.0,82.0,0.239,0.050
+binarisation (Otsu),22.0,6.0,0.374,0.670

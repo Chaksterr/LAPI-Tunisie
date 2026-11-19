@@ -1,0 +1,9 @@
+ultralytics
+easyocr
+opencv-python-headless
+torch
+matplotlib
+pandas
+fastapi
+uvicorn
+python-multipart

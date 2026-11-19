@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAPI Tunisie · Poste de contrôle</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <script src="/static/vendor/tailwind.js"></script>
+  <style type="text/tailwindcss">
+    @theme inline {
+      --color-bg: var(--paper);
+      --color-surface: var(--sheet);
+      --color-line: var(--rule);
+      --color-fg: var(--ink);
+      --color-muted: var(--muted);
+      --color-brand: var(--red);
+      --color-ok: var(--ok);
+      --color-bad: var(--bad);
+      --color-warn: var(--warn);
+      --font-sans: "Plex Sans", "Plex Arabic", Arial, sans-serif;
+      --font-mono: "Plex Mono", ui-monospace, monospace;
+    }
+  </style>
+  <link rel="stylesheet" href="/static/style.css?v=2">
+</head>
+<body>
+
+<!-- ============================================================ en-tête -->
+<header class="masthead no-print">
+  <div class="wrap mast-row">
+    <a class="brand" href="/">
+      <img src="/static/logo.svg" alt="" class="brand-logo">
+      <span><b>LAPI Tunisie</b><small>Lecture automatique des plaques</small></span>
+    </a>
+    <div class="mast-right">
+      <div class="clock"><span id="clock">--:--:--</span><small id="date">—</small></div>
+      <span id="sys" class="sys"><i></i><span id="sys-text">Connexion…</span></span>
+      <button id="open-settings" class="btn">Réglages</button>
+      <button id="theme" class="btn btn-icon" title="Thème clair / sombre" aria-label="Changer de thème">
+        <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div>
+  </div>
+  <nav class="wrap tabs">
+    <button class="nav is-on" data-page="control">Contrôle</button>
+    <button class="nav" data-page="register">Registre <span class="nav-badge" id="nav-count">0</span></button>
+    <button class="nav" data-page="pipeline">Fonctionnement</button>
+    <button class="nav" data-page="video">Vidéo <span class="nav-soon">bientôt</span></button>
+    <button class="nav nav-right" id="nav-settings">Réglages du contrôle</button>
+  </nav>
+</header>
+
+<main class="wrap page-wrap">
+  <div class="page-head no-print">
+    <h1 id="page-title">Contrôle d'un véhicule</h1>
+    <p id="page-sub">Déposez la photo : le numéro de la plaque s'affiche dans la fiche.</p>
+  </div>
+
+  <!-- ======================================================== CONTRÔLE -->
+  <section id="page-control" class="page">
+    <div class="control-grid">
+
+      <!-- A. photo -->
+      <div class="panel photo-card no-print">
+        <div class="panel-head"><span class="sec">A</span><h2>Photo du véhicule</h2>
+          <div class="ml-auto flex items-center gap-2">
+            <div id="view-toggle" class="seg hidden"><button data-view="after" class="is-on">Améliorée</button><button data-view="before">Originale</button></div>
+            <button id="btn-change" class="btn btn-sm hidden-when-empty">Changer de photo</button>
+          </div>
+        </div>
+
+        <div id="drop-zone" class="dropzone">
+          <label id="drop" class="drop">
+            <input type="file" id="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
+            <span class="scan-laser" aria-hidden="true"></span>
+            <span class="scan-tag tl" aria-hidden="true">ZONE DE LECTURE</span>
+            <span class="scan-tag tr" aria-hidden="true"><i></i>EN ATTENTE</span>
+            <span class="scan-tag bl" aria-hidden="true">LAPI · TN</span>
+            <span class="scan-tag br" aria-hidden="true">JPG · PNG</span>
+            <svg viewBox="0 0 48 48" class="drop-art"><rect x="6" y="14" width="36" height="22" rx="2"/><path d="M12 25h7M22 25h4M29 25h7"/><path d="M4 10V4h6M38 4h6v6M44 38v6h-6M10 44H4v-6"/></svg>
+            <span class="drop-title">Déposer la photo du véhicule</span>
+            <span class="drop-sub">Glisser la photo ici, <u>choisir un fichier</u>, ou coller avec Ctrl + V</span>
+            <span class="drop-note">JPG ou PNG · la plaque doit être visible et lisible à l'œil</span>
+          </label>
+          <label class="btn camera-btn">
+            <input type="file" id="camera" accept="image/*" capture="environment" class="sr-only">Prendre une photo</label>
+          <div id="examples-wrap" class="hidden examples">
+            <p>Photos de démonstration</p>
+            <div id="examples"></div>
+          </div>
+        </div>
+
+        <div id="photo-view" class="hidden">
+          <div class="stage"><div class="stage-inner"><img id="r-img" alt="Photo du véhicule"><div id="boxes"></div>
+            <div id="scan" class="scan hidden"><span></span></div></div></div>
+          <div class="photo-bar"><b id="photo-name"></b><span id="photo-meta"></span></div>
+        </div>
+      </div>
+
+      <!-- B. fiche -->
+      <div class="result-col">
+        <div id="fiche" class="panel print-area">
+          <div class="panel-head"><span class="sec">B</span><h2>Fiche de contrôle</h2><span class="ref ml-auto" id="r-ref"></span></div>
+          <div class="fiche-body">
+            <div id="r-empty">
+              <div class="tnplate ghost">123<bdi>تونس</bdi>4567</div>
+              <p class="empty-title">En attente d'une photo</p>
+              <ol class="howto">
+                <li>Déposer la photo du véhicule dans la partie A.</li>
+                <li>Lire le numéro et son statut.</li>
+                <li>Corriger si nécessaire, puis imprimer la fiche.</li>
+              </ol>
+            </div>
+            <div id="r-busy" class="hidden">
+              <p class="empty-title">Lecture en cours</p>
+              <ol id="busy-steps" class="busy-steps"></ol>
+            </div>
+            <div id="r-done" class="hidden">
+              <p class="field-label">Numéro d'immatriculation</p>
+              <div class="plate-row"><div id="r-plate" class="tnplate"></div></div>
+              <div id="r-status" class="verdict"></div>
+              <dl class="facts" id="r-facts"></dl>
+              <form id="fix-form" class="fix hidden no-print">
+                <label class="field-label" for="fix-input">Numéro correct</label>
+                <div class="flex gap-2"><input id="fix-input" class="input flex-1" autocomplete="off" placeholder="117T3989 ou 117 تونس 3989">
+                  <button class="btn btn-primary">Valider</button></div>
+                <p id="fix-err" class="fix-err hidden">Format attendu : 1 à 3 chiffres, T, 1 à 4 chiffres (ou 1 à 6 chiffres puis N).</p>
+              </form>
+              <div class="actions no-print">
+                <button id="btn-fix" class="btn">Corriger</button>
+                <button id="btn-copy" class="btn">Copier</button>
+                <button id="btn-print" class="btn">Imprimer</button>
+              </div>
+            </div>
+          </div>
+          <div class="fiche-foot no-print"><button id="btn-new" class="btn btn-primary btn-block">Nouveau contrôle</button></div>
+        </div>
+        <button id="see-pipeline" class="see-pipeline hidden no-print">Voir le traitement de cette photo, étape par étape</button>
+      </div>
+    </div>
+
+    <div class="recent-block no-print">
+      <div class="block-head"><h2>Derniers contrôles</h2><button class="link" data-goto="register">Ouvrir le registre</button></div>
+      <div id="recent" class="recent"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================== REGISTRE -->
+  <section id="page-register" class="page hidden">
+    <div class="panel">
+      <div class="panel-head flex-wrap">
+        <span class="sec">R</span><h2>Registre des contrôles</h2><span class="muted-note">enregistré sur ce poste uniquement</span>
+        <div class="ml-auto flex gap-2 flex-wrap">
+          <input id="reg-search" class="input" placeholder="Rechercher une plaque">
+          <button id="reg-export" class="btn">Exporter (CSV)</button>
+          <button id="reg-clear" class="btn btn-danger">Vider</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="reg"><thead><tr><th>Réf.</th><th>Date et heure</th><th>Photo</th><th>Plaque</th><th>Statut</th><th>Fiabilité</th><th>Fichier</th></tr></thead>
+          <tbody id="reg-body"></tbody></table>
+      </div>
+      <p id="reg-empty" class="reg-empty">Aucun contrôle enregistré.</p>
+    </div>
+  </section>
+
+  <!-- ======================================================== FONCTIONNEMENT -->
+  <section id="page-pipeline" class="page hidden">
+    <div class="panel">
+      <div class="panel-head"><span class="sec">1</span><h2>Chaîne de traitement</h2><span class="ref ml-auto" id="pl-source"></span></div>
+      <p class="doc-intro">Une photo passe par sept étapes, de gauche à droite. Choisir une étape pour lire sa description,
+        les outils utilisés et son résultat sur la dernière photo analysée.</p>
+      <div class="flow-scroll"><ol id="flow" class="flow"></ol></div>
+    </div>
+
+    <div class="stage-grid">
+      <article class="panel doc" id="pl-info"></article>
+      <div class="panel">
+        <div class="panel-head"><span class="sec">2</span><h2>Sur la dernière photo</h2></div>
+        <div id="pl-live" class="live"></div>
+      </div>
+    </div>
+
+    <div class="doc-grid">
+      <div class="panel">
+        <div class="panel-head"><span class="sec">3</span><h2>Journal de la dernière analyse</h2><span class="ref ml-auto" id="log-n"></span></div>
+        <div id="log" class="log"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><span class="sec">4</span><h2>Outils du projet</h2></div>
+        <div id="tools" class="tools"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== VIDÉO (verrouillé) -->
+  <section id="page-video" class="page hidden">
+    <div class="panel locked">
+      <p class="stamp stamp-warn">Module non disponible</p>
+      <h2>Contrôle vidéo</h2>
+      <p>Ce module lira les plaques sur une vidéo : chaque véhicule sera suivi d'une image à l'autre,
+        et le numéro le plus fréquent sera retenu. Il sera activé dans une prochaine version.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="no-print">
+  <div class="wrap foot-row">
+    <span class="foot-left">© 2026 LAPI Tunisie · Tous droits réservés</span>
+    <div class="foot-right">
+      <span>Vision par ordinateur · I3</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ============================================================ panneau des réglages -->
+<div id="drawer-bg" class="drawer-bg hidden no-print"></div>
+<aside id="drawer" class="drawer no-print" aria-hidden="true">
+  <div class="drawer-head">
+    <div><h2>Réglages du contrôle</h2><p>Les réglages par défaut conviennent à la plupart des photos.</p></div>
+    <button id="close-settings" class="btn btn-icon" aria-label="Fermer">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <fieldset>
+      <legend><span>1</span>Conditions de la photo</legend>
+      <div class="choices" data-setting="light">
+        <button data-value="day" class="choice"><b>Bonne lumière</b><span>Photo de jour, nette. Recommandé.</span></button>
+        <button data-value="night" class="choice"><b>Photo difficile</b><span>Nuit, pluie, image sombre ou floue. Plus lent.</span></button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend><span>2</span>Sensibilité de la recherche</legend>
+      <div class="choices" data-setting="sensitivity">
+        <button data-value="strict" class="choice"><b>Stricte</b><span>Moins d'erreurs, peut manquer une plaque.</span></button>
+        <button data-value="normal" class="choice"><b>Normale</b><span>Le bon équilibre. Recommandé.</span></button>
+        <button data-value="high" class="choice"><b>Élevée</b><span>Trouve plus de plaques, plus de fausses alertes.</span></button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend><span>3</span>Méthode de lecture</legend>
+      <div class="choices" data-setting="reader">
+        <button data-value="crnn" class="choice"><b>Standard</b><span>Conçue pour les plaques tunisiennes. Recommandé.</span></button>
+        <button data-value="easyocr" class="choice"><b>Alternative</b><span>Lecture générale, moins précise. Pour comparer.</span></button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend><span>4</span>Animations</legend>
+      <div class="choices" data-setting="anim">
+        <button data-value="on" class="choice"><b>Activées</b><span>Révélation animée du résultat (environ 2 s). Idéal pour une démonstration.</span></button>
+        <button data-value="off" class="choice"><b>Désactivées</b><span>Résultat affiché tout de suite. Pour un usage quotidien.</span></button>
+      </div>
+    </fieldset>
+  </div>
+  <div class="drawer-foot">
+    <button id="set-reset" class="btn">Rétablir</button>
+    <button id="set-done" class="btn btn-primary flex-1">Enregistrer</button>
+  </div>
+</aside>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="/static/app.js?v=2"></script>
+</body>
+</html>
