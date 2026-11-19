@@ -1,10 +1,6 @@
-<img src="web/static/logo.svg" alt="LAPI Tunisie logo" width="84" align="left">
+<h1><img src="web/static/logo.svg" alt="" width="44" align="middle">&nbsp; LAPI Tunisie</h1>
 
-# LAPI Tunisie
-
-**Automatic recognition of Tunisian license plates**, from the vehicle photo to the validated number.
-
-<br clear="left">
+Automatic recognition of Tunisian license plates, from the vehicle photo to the validated number. The system detects the vehicles, locates the plate, straightens it, reads its characters with a CRNN trained for this project, then checks the result against the Tunisian format.
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-CRNN-EE4C2C?logo=pytorch&logoColor=white)
@@ -12,14 +8,10 @@
 ![OpenCV](https://img.shields.io/badge/OpenCV-preprocessing-5C3EE8?logo=opencv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white)
 
-Project for the course *Computer Vision and Applications*, Faculty of Sciences of Sfax.
-
 ```mermaid
 flowchart LR
     A(["Vehicle photo"]) --> B["LAPI Tunisie"] --> C(["117 تونس 3989"])
 ```
-
-The system detects vehicles, locates the plate, straightens it, reads its characters with a CRNN trained for this project, then checks that the result follows the Tunisian format. A web application makes it usable without writing code.
 
 ![Example of the full pipeline on one photo](figures/pipeline/full_pipeline_83.png)
 
@@ -129,86 +121,35 @@ Notebook: [`anpr-crnn-ocr-training`](notebooks/anpr-crnn-ocr-training.ipynb).
 
 ## Evaluation
 
-The evaluation answers five questions, one per subsection. All tables are stored in [`evaluation/`](evaluation/) and are produced by the [`anpr-evaluation`](notebooks/anpr-evaluation.ipynb) notebook.
+The full system is evaluated on the 50 hand-labeled photos, with two metrics: the share of plates read fully correct (*exact match*) and the character error rate (CER, the Levenshtein distance divided by the text length). All tables are in [`evaluation/`](evaluation/), produced by the [`anpr-evaluation`](notebooks/anpr-evaluation.ipynb) notebook.
 
-| Question | Answer |
-|---|---|
-| 1. Does the detector find the plates? | Yes: mAP50 of 0.995, and the right plate on all 50 test photos |
-| 2. Which reader is better? | The CRNN: 88% of plates fully correct, against 50% for EasyOCR |
-| 3. Does image enhancement help? | No: same score for the CRNN, and about 25 times slower |
-| 4. Does plate preprocessing help? | It helps EasyOCR, not the CRNN |
-| 5. Where does the system still fail? | On tilted plates: 5 of the 6 CRNN failures |
-
-### Test sets and metrics
-
-| Test set | Size | Used to measure |
-|---|---|---|
-| Detector test split | 142 images | plate detection |
-| Validation plate crops | 94 crops | the reader alone, on a plate already cut out |
-| Hand-labeled photos | 50 photos | the full pipeline, from the photo to the text |
-
-| Metric | Meaning |
-|---|---|
-| Precision, recall | share of predicted boxes that are right; share of real plates that are found |
-| mAP50, mAP50-95 | overall detection quality, with a loose (0.5) or strict (0.5 to 0.95) overlap threshold |
-| Exact match | share of plates read fully correct; a single wrong character counts as a failure |
-| CER | character error rate: the Levenshtein distance divided by the text length |
-| Valid format | share of readings that follow the Tunisian format |
-
-### 1. Plate detection
-
-| Model | Precision | Recall | mAP50 | mAP50-95 |
-|---|---|---|---|---|
-| YOLO11n (142 test images) | 0.990 | 0.993 | 0.995 | 0.732 |
-
-In the full pipeline, the right plate is found on all 50 photos. Every remaining error comes from the reading step.
-
-### 2. EasyOCR against the CRNN
-
-| Test set | Reader | Exact match | CER | Valid format |
-|---|---|---|---|---|
-| 94 plate crops | EasyOCR | 33.0% | 0.251 | 51.1% |
-| | **CRNN** | **94.7%** | **0.009** | **100%** |
-| 50 photos (full pipeline) | EasyOCR | 50.0% | 0.242 | 56.0% |
-| | **CRNN** | **88.0%** | **0.025** | **100%** |
-
-The CRNN is better on both test sets. Its score is lower in the full pipeline (88%) than on the crops (94.7%): the photos are different, and the plate is then cut out by the detector and not by hand.
-
-### 3. With and without image enhancement
+### Readers and image enhancement
 
 | Reader | Enhancement | Exact match | CER | Time per photo |
 |---|---|---|---|---|
 | EasyOCR | no | 50% | 0.242 | 0.09 s |
 | EasyOCR | yes | 42% | 0.247 | 1.25 s |
-| CRNN | no | **88%** | **0.025** | **0.05 s** |
+| **CRNN** | **no** | **88%** | **0.025** | **0.05 s** |
 | CRNN | yes | 88% | 0.044 | 1.19 s |
 
-Enhancement brings no gain on these daytime photos and makes the computation about 25 times slower. It stays available as an option for dark photos, but it is off by default.
+- **The CRNN clearly beats EasyOCR.** On the 94 validation plate crops, the gap is even larger: 94.7% against 33%.
+- **Image enhancement brings no gain** on these daytime photos and is about 25 times slower. It stays available for dark photos, but it is off by default.
 
-### 4. Effect of plate preprocessing
+### Plate preprocessing
 
-Exact match on the 50 photos, depending on the image given to the reader:
+Exact match, depending on the image given to the reader:
 
 | Image given to the reader | EasyOCR | CRNN |
 |---|---|---|
 | gray plate, no processing | 22% | **88%** |
-| CLAHE | 44% | **88%** |
-| deskew | 24% | 86% |
 | deskew + CLAHE | **48%** | 82% |
 | binarization (Otsu) | 22% | 6% |
 
-Preprocessing doubles the EasyOCR score, but it does not help the CRNN: the CRNN learned on raw gray plates and reads that kind of image best. Binarization drops it to 6%.
+Preprocessing doubles the EasyOCR score, but it does not help the CRNN, which learned on raw gray plates and reads that kind of image best.
 
-### 5. Failure analysis
+### Failures
 
-Outcome of the 50 photos for each reader:
-
-| Reader | Correct | Wrong text, valid format | Wrong text, invalid format | Plate not found |
-|---|---|---|---|---|
-| EasyOCR | 25 | 3 | 22 | 0 |
-| CRNN | 44 | 6 | 0 | 0 |
-
-The 6 CRNN failures are single-digit errors (one digit wrong or missing), and 5 of them are plates tilted by 11° to 20°. Because the text produced keeps a valid format, the validation step cannot catch them.
+The right plate is found on all 50 photos, so every error comes from the reading step. The CRNN fails on 6 photos, each time by a single digit (wrong or missing), and 5 of these plates are tilted by 11° to 20°. These wrong readings keep a valid format, so the validation step cannot catch them.
 
 ![The six CRNN failures](figures/evaluation/failure_cases.png)
 
