@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 780" width="1440" height="780" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>LAPI Tunisie: system architecture</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#b45309"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      .t  { font-size: 15px; font-weight: 700; fill: #0f172a; }
+      .s  { font-size: 12.5px; fill: #334155; }
+      .xs { font-size: 11.5px; fill: #64748b; }
+      .lane { font-size: 12px; font-weight: 700; letter-spacing: .12em; fill: #64748b; }
+      .h  { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .mono { font-family: 'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace; font-size: 12.5px; fill: #0f172a; }
+      .line { stroke: #334155; stroke-width: 1.8; fill: none; }
+      .vline { stroke: #b45309; stroke-width: 1.8; fill: none; }
+      .gline { stroke: #94a3b8; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+
+  <!-- fond -->
+  <rect x="0" y="0" width="1440" height="780" rx="14" fill="#ffffff"/>
+  <rect x="0.5" y="0.5" width="1439" height="779" rx="14" fill="none" stroke="#e2e8f0"/>
+
+  <!-- titre -->
+  <text x="40" y="50" font-size="24" font-weight="800" fill="#0f172a">LAPI Tunisie · system architecture</text>
+  <text x="40" y="76" font-size="15" fill="#475569">One recognition pipeline (anpr.py), shared by photos and videos. The video mode adds frame sampling, tracking and a vote.</text>
+
+  <!-- ============ entrées -->
+  <text class="lane" x="40" y="140">PHOTO</text>
+  <rect x="40" y="150" width="170" height="64" rx="8" fill="#475569"/>
+  <text x="125" y="178" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Photo</text>
+  <text x="125" y="198" text-anchor="middle" font-size="12.5" fill="#e2e8f0">JPG · PNG · WEBP</text>
+
+  <text class="lane" x="40" y="320">VIDEO</text>
+  <rect x="40" y="330" width="170" height="64" rx="8" fill="#475569"/>
+  <text x="125" y="358" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Video</text>
+  <text x="125" y="378" text-anchor="middle" font-size="12.5" fill="#e2e8f0">MP4 · MOV · up to 5 min</text>
+
+  <rect x="40" y="420" width="170" height="64" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text class="t" x="125" y="447" text-anchor="middle">Frame sampling</text>
+  <text class="s" x="125" y="467" text-anchor="middle">1 frame in N (default 3)</text>
+  <path class="vline" d="M125 394 V418" marker-end="url(#arr-v)"/>
+
+  <!-- ============ pipeline commun -->
+  <rect x="240" y="112" width="996" height="300" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text class="h" x="258" y="140">anpr.py · recognition pipeline</text>
+  <text class="xs" x="478" y="140">the same functions for photos, videos, the web app and the evaluation notebook</text>
+
+  <!-- 1 amélioration (optionnelle) -->
+  <rect x="258" y="170" width="145" height="110" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text class="t" x="270" y="197">1 · Enhancement</text>
+  <text class="s" x="270" y="222">denoising, CLAHE,</text>
+  <text class="s" x="270" y="240">gamma correction</text>
+  <text class="xs" x="270" y="264">optional, off by default</text>
+
+  <!-- 2 véhicules -->
+  <rect x="421" y="170" width="145" height="110" rx="8" fill="#dbeafe" stroke="#1f5fbf" stroke-width="1.5"/>
+  <text class="t" x="433" y="197">2 · Vehicles</text>
+  <text class="s" x="433" y="222">YOLO11s (COCO)</text>
+  <text class="s" x="433" y="240">car · motorcycle</text>
+  <text class="xs" x="433" y="264">bus · truck</text>
+
+  <!-- 3 plaque -->
+  <rect x="584" y="170" width="145" height="110" rx="8" fill="#dbeafe" stroke="#1f5fbf" stroke-width="1.5"/>
+  <text class="t" x="596" y="197">3 · Plate</text>
+  <text class="s" x="596" y="222">YOLO11n, trained</text>
+  <text class="s" x="596" y="240">on Tunisian plates</text>
+  <text class="xs" x="596" y="264">searched in each vehicle</text>
+
+  <!-- 4 prétraitement -->
+  <rect x="747" y="170" width="145" height="110" rx="8" fill="#dcfce7" stroke="#1a7f37" stroke-width="1.5"/>
+  <text class="t" x="759" y="197">4 · Preprocessing</text>
+  <text class="s" x="759" y="222">crop · rotate 90°</text>
+  <text class="s" x="759" y="240">deskew (Hough)</text>
+  <text class="xs" x="759" y="264">grey, CLAHE, Otsu</text>
+
+  <!-- 5 lecture -->
+  <rect x="910" y="170" width="145" height="110" rx="8" fill="#dcfce7" stroke="#1a7f37" stroke-width="1.5"/>
+  <text class="t" x="922" y="197">5 · Reading</text>
+  <text class="s" x="922" y="222">CRNN + CTC</text>
+  <text class="s" x="922" y="240">digits 0–9 and T</text>
+  <text class="xs" x="922" y="264">EasyOCR as baseline</text>
+
+  <!-- 6 validation -->
+  <rect x="1073" y="170" width="145" height="110" rx="8" fill="#dcfce7" stroke="#1a7f37" stroke-width="1.5"/>
+  <text class="t" x="1085" y="197">6 · Validation</text>
+  <text class="s" x="1085" y="222">Tunisian format</text>
+  <text class="s" x="1085" y="240">(regular expressions)</text>
+  <text class="xs" x="1085" y="264">else: uncertain</text>
+
+  <path class="line" d="M403 225 H419" marker-end="url(#arr)"/>
+  <path class="line" d="M566 225 H582" marker-end="url(#arr)"/>
+  <path class="line" d="M729 225 H745" marker-end="url(#arr)"/>
+  <path class="line" d="M892 225 H908" marker-end="url(#arr)"/>
+  <path class="line" d="M1055 225 H1071" marker-end="url(#arr)"/>
+
+  <!-- entrées vers l'étape 1 -->
+  <path class="line" d="M210 182 H228 V212 H256" marker-end="url(#arr)"/>
+  <path class="vline" d="M210 452 H228 V240 H256" marker-end="url(#arr-v)"/>
+
+  <!-- suivi (vidéo) sous l'étape 2 -->
+  <rect x="421" y="322" width="308" height="64" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text class="t" x="433" y="349">Tracking · ByteTrack</text>
+  <text class="s" x="433" y="369">each vehicle keeps the same ID from frame to frame</text>
+  <path class="vline" d="M493 320 V282" marker-end="url(#arr-v)"/>
+  <text class="xs" x="750" y="349">video only: the plate of a vehicle</text>
+  <text class="xs" x="750" y="367">is read on several frames, then the</text>
+  <text class="xs" x="750" y="385">reading stops once it is sure (20 votes)</text>
+
+  <!-- ============ sorties -->
+  <rect x="1262" y="150" width="158" height="82" rx="8" fill="#1a7f37"/>
+  <text x="1341" y="177" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Photo result</text>
+  <text x="1341" y="198" text-anchor="middle" font-size="12.5" fill="#dcfce7">plate · status</text>
+  <text x="1341" y="216" text-anchor="middle" font-size="12.5" fill="#dcfce7">check record</text>
+  <path class="line" d="M1218 212 H1240 V191 H1260" marker-end="url(#arr)"/>
+
+  <rect x="1262" y="300" width="158" height="64" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text class="t" x="1341" y="327" text-anchor="middle">Vote per vehicle</text>
+  <text class="s" x="1341" y="347" text-anchor="middle">≥ 3 readings · conf ≥ 0.9</text>
+  <path class="vline" d="M1218 240 H1240 V332 H1260" marker-end="url(#arr-v)"/>
+
+  <rect x="1262" y="392" width="158" height="82" rx="8" fill="#b45309"/>
+  <text x="1341" y="419" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Video result</text>
+  <text x="1341" y="440" text-anchor="middle" font-size="12.5" fill="#fef3c7">annotated video</text>
+  <text x="1341" y="458" text-anchor="middle" font-size="12.5" fill="#fef3c7">CSV · one row per vehicle</text>
+  <path class="vline" d="M1341 364 V390" marker-end="url(#arr-v)"/>
+
+  <!-- légende -->
+  <g transform="translate(262,318)">
+    <rect x="0" y="-11" width="14" height="14" rx="3" fill="#dbeafe" stroke="#1f5fbf"/>
+    <text class="xs" x="22" y="0">detection</text>
+    <rect x="0" y="11" width="14" height="14" rx="3" fill="#dcfce7" stroke="#1a7f37"/>
+    <text class="xs" x="22" y="22">reading and checks</text>
+    <rect x="0" y="33" width="14" height="14" rx="3" fill="#fef3c7" stroke="#b45309"/>
+    <text class="xs" x="22" y="44">video only</text>
+    <rect x="0" y="55" width="14" height="14" rx="3" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="3 2"/>
+    <text class="xs" x="22" y="66">optional</text>
+  </g>
+
+  <!-- ============ bas : modèles, interfaces, entraînement -->
+  <rect x="40" y="512" width="440" height="228" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text class="h" x="60" y="542">Trained models · models/</text>
+  <text class="mono" x="60" y="578">plate_detector.pt</text>
+  <text class="s" x="210" y="578">YOLO11n · plates · mAP50 0.995</text>
+  <text class="mono" x="60" y="608">crnn.pth</text>
+  <text class="s" x="210" y="608">CRNN reader · 88 % exact</text>
+  <text class="mono" x="60" y="638">yolo11s.pt</text>
+  <text class="s" x="210" y="638">YOLO11s · COCO · vehicles</text>
+  <text class="xs" x="60" y="676">yolo11s.pt is downloaded automatically</text>
+  <text class="xs" x="60" y="694">the first time the models are loaded.</text>
+
+  <rect x="500" y="512" width="440" height="228" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text class="h" x="520" y="542">Interfaces</text>
+  <text class="t" x="520" y="578">Web app</text>
+  <text class="s" x="600" y="578">FastAPI (web/server.py) + HTML, CSS, JS</text>
+  <text class="xs" x="600" y="597">Control (photo · video), Register, How it works</text>
+  <text class="t" x="520" y="634">CLI</text>
+  <text class="mono" x="600" y="634">python anpr.py video.mp4</text>
+  <text class="t" x="520" y="670">Python</text>
+  <text class="mono" x="600" y="670">import anpr</text>
+  <text class="xs" x="520" y="708">Runs on CPU; uses the GPU automatically when available.</text>
+
+  <rect x="960" y="512" width="460" height="228" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text class="h" x="980" y="542">Training and evaluation · Kaggle (T4 GPU)</text>
+  <text class="s" x="980" y="578">5 notebooks: exploration, plate detector,</text>
+  <text class="s" x="980" y="597">CRNN, pipeline, evaluation</text>
+  <text class="s" x="980" y="634">Data: Tunisian Licensed Plates (Kaggle)</text>
+  <text class="s" x="980" y="653">and Zindi AI Hack Tunisia 2</text>
+  <text class="s" x="980" y="690">Results: evaluation/*.csv and figures/</text>
+
+  <path class="gline" d="M260 510 V414" marker-end="url(#arr-g)"/>
+  <text class="xs" x="268" y="470">weights</text>
+  <path class="gline" d="M720 510 V414" marker-end="url(#arr-g)"/>
+  <text class="xs" x="728" y="470">calls</text>
+  <path class="gline" d="M1150 510 V414" marker-end="url(#arr-g)"/>
+  <text class="xs" x="1158" y="470">trains, evaluates</text>
+</svg>

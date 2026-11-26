@@ -1,4 +1,5 @@
 ultralytics
+lap
 easyocr
 opencv-python-headless
 torch

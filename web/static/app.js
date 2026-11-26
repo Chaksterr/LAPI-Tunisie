@@ -5,7 +5,8 @@ const $ = (id) => document.getElementById(id);
 const TUNIS = "تونس", NT = "نت";
 const DEFAULTS = { light: "day", sensitivity: "normal", reader: "crnn", anim: "on" };
 const SENS = { strict: [0.55, 0.45], normal: [0.4, 0.25], high: [0.25, 0.1] };   // seuils véhicules, plaques
-const state = { settings: loadSettings(), current: null, view: "after", register: loadRegister(), stage: 0 };
+const state = { settings: loadSettings(), current: null, view: "after", register: loadRegister(),
+  videos: loadVideoRegister(), regTab: "photos", stage: 0 };
 const fr = (x, d = 2) => Number(x).toFixed(d).replace(".", ",");
 const pct = (x) => Math.round(100 * x);
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -27,6 +28,15 @@ function plateHTML(label) {
   if (m) return `${m[1]}<bdi>${TUNIS}</bdi>${m[2]}`;
   m = /^(\d{1,6})N$/.exec(label || "");
   if (m) return `${m[1]}<bdi>${NT}</bdi>`;
+  return esc(label || "—");
+}
+// texte de plaque dans une ligne (tableaux, listes) : ordre gauche -> droite forcé,
+// sinon le navigateur place le mot arabe à la fin ("117 3989 تونس")
+function plateInline(label) {
+  let m = /^(\d{1,3})T(\d{1,4})$/.exec(label || "");
+  if (m) return `<span dir="ltr" class="pl-inline">${m[1]} <bdi>${TUNIS}</bdi> ${m[2]}</span>`;
+  m = /^(\d{1,6})N$/.exec(label || "");
+  if (m) return `<span dir="ltr" class="pl-inline">${m[1]} <bdi>${NT}</bdi></span>`;
   return esc(label || "—");
 }
 function plateText(label) {
@@ -51,7 +61,12 @@ function tick() {
   $("date").textContent = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 tick(); setInterval(tick, 1000);
-try { const t = localStorage.getItem("lapi-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+// thème : celui choisi sur ce poste, sinon celui du système (clair ou sombre)
+{
+  let t = null;
+  try { t = localStorage.getItem("lapi-theme"); } catch {}
+  document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
 $("theme").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
@@ -59,23 +74,52 @@ $("theme").addEventListener("click", () => {
 });
 
 // ------------------------------------------------------------ pages
+// L'onglet Contrôle a deux modes, photo (page-control) et vidéo (page-video), choisis en haut à droite.
 const PAGES = {
-  control: ["Contrôle d'un véhicule", "Déposez la photo : le numéro de la plaque s'affiche dans la fiche."],
-  register: ["Registre des contrôles", "Tous les contrôles faits sur ce poste."],
+  control: ["Contrôle par photo", "Déposez la photo : le numéro de la plaque s'affiche dans la fiche."],
+  video: ["Contrôle par vidéo", "Déposez une vidéo : chaque véhicule est suivi, et sa plaque est lue sur plusieurs images."],
+  register: ["Registre des contrôles", "L'historique des contrôles faits sur ce poste : par photo et par vidéo."],
   pipeline: ["Fonctionnement du système", "Le traitement d'une photo, étape par étape, avec les outils utilisés."],
-  video: ["Contrôle vidéo", "Module en préparation."],
 };
+const MODES = ["control", "video"];
+let controlMode = "control";
+try { if (localStorage.getItem("lapi-mode") === "video") controlMode = "video"; } catch {}
+
 function openPage(page) {
-  document.querySelectorAll(".nav[data-page]").forEach((x) => x.classList.toggle("is-on", x.dataset.page === page));
+  if (page === "control") page = controlMode;                 // Contrôle : le dernier mode choisi
+  const tab = MODES.includes(page) ? "control" : page;
+  document.querySelectorAll(".nav[data-page]").forEach((x) => x.classList.toggle("is-on", x.dataset.page === tab));
   for (const p of Object.keys(PAGES)) $(`page-${p}`).classList.toggle("hidden", p !== page);
+  $("mode-switch").classList.toggle("hidden", tab !== "control");
+  document.querySelectorAll("#mode-switch button").forEach((b) => b.classList.toggle("is-on", b.dataset.mode === page));
   $("page-title").textContent = PAGES[page][0];
   $("page-sub").textContent = PAGES[page][1];
-  if (page === "register") renderRegister();
+  if (page === "register") { renderRegister(); renderVideoRegister(); }
   if (page === "pipeline") renderPipeline();
+  history.replaceState(null, "", `#${HASH_OF[page]}`);       // adresse de la page : lien direct possible
   window.scrollTo({ top: 0 });
 }
+// liens directs : /#photo, /#video, /#registre, /#registre-videos, /#fonctionnement
+const HASH_OF = { control: "photo", video: "video", register: "registre", pipeline: "fonctionnement" };
+function openFromHash() {
+  const h = location.hash.slice(1);
+  if (h === "photo" || h === "video") return setMode(h === "photo" ? "control" : "video");
+  if (h.startsWith("registre")) { regTab(h === "registre-videos" ? "videos" : "photos"); return openPage("register"); }
+  if (h === "fonctionnement") return openPage("pipeline");
+  openPage("control");
+}
+window.addEventListener("hashchange", openFromHash);
+function setMode(mode) {
+  controlMode = mode;
+  try { localStorage.setItem("lapi-mode", mode); } catch {}
+  openPage(mode);
+}
 document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => openPage(b.dataset.page)));
-document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => openPage(b.dataset.goto)));
+document.querySelectorAll("#mode-switch button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.reg) regTab(b.dataset.reg);        // registre : partie photos ou vidéos
+  openPage(b.dataset.goto);
+}));
 $("see-pipeline").addEventListener("click", () => { state.stage = 5; openPage("pipeline"); });
 
 // ------------------------------------------------------------ réglages (panneau latéral, gardés sur ce poste)
@@ -128,7 +172,7 @@ function newControl() {
   $("see-pipeline").classList.add("hidden");
   $("r-ref").textContent = "";
   resultState("r-empty");
-  openPage("control");
+  setMode("control");
 }
 $("btn-new").addEventListener("click", newControl);
 
@@ -137,7 +181,7 @@ const BUSY = ["Recherche du véhicule", "Localisation de la plaque", "Préparati
 
 async function analyze(file) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast("Utiliser une photo JPG ou PNG.");
-  openPage("control");
+  setMode("control");
   const url = URL.createObjectURL(file);
   $("drop-zone").classList.add("hidden");
   $("photo-view").classList.remove("hidden");
@@ -383,11 +427,15 @@ async function addToRegister(d) {
   state.register = state.register.slice(0, 200);
   saveRegister(); updateCount(); renderRecent();
 }
-function updateCount() { $("nav-count").textContent = state.register.length; }
+function updateCount() {
+  $("nav-count").textContent = state.register.length + state.videos.length;
+  $("reg-n-photos").textContent = state.register.length;
+  $("reg-n-videos").textContent = state.videos.length;
+}
 function renderRecent() {
   const last = state.register.slice(0, 4);
   $("recent").innerHTML = last.length ? last.map((r) => `<div class="rc">${r.thumb ? `<img src="${r.thumb}" alt="">` : "<img alt=\"\">"}
-      <div class="min-w-0"><b>${esc(plateText(r.label) || "—")}</b><small>${new Date(r.when).toLocaleTimeString("fr-FR")} · <span class="tag ${r.cls}">${esc(r.status)}</span></small></div></div>`).join("")
+      <div class="min-w-0"><b>${plateInline(r.label)}</b><small>${new Date(r.when).toLocaleTimeString("fr-FR")} · <span class="tag ${r.cls}">${esc(r.status)}</span></small></div></div>`).join("")
     : `<div class="recent-empty" style="grid-column:1/-1">Aucun contrôle pour l'instant.</div>`;
 }
 function renderRegister() {
@@ -398,27 +446,94 @@ function renderRegister() {
   $("reg-body").innerHTML = rows.map((r) => {
     const w = new Date(r.when);
     return `<tr><td class="font-mono text-muted">${esc(r.ref)}</td><td>${w.toLocaleDateString("fr-FR")} · ${w.toLocaleTimeString("fr-FR")}</td>
-      <td>${r.thumb ? `<img src="${r.thumb}" alt="">` : ""}</td><td class="pl">${esc(plateText(r.label) || "—")}</td>
+      <td>${r.thumb ? `<img src="${r.thumb}" alt="">` : ""}</td><td class="pl">${plateInline(r.label)}</td>
       <td><span class="tag ${r.cls}">${esc(r.status)}</span></td><td>${r.label && r.cls !== "edited" ? pct(r.conf) + " %" : "—"}</td>
       <td class="text-muted">${esc(r.file)}</td></tr>`;
   }).join("");
 }
 $("reg-search").addEventListener("input", renderRegister);
-$("reg-export").addEventListener("click", () => {
-  if (!state.register.length) return toast("Le registre est vide.");
-  const head = ["reference", "date", "heure", "plaque", "statut", "fiabilite", "fichier"];
-  const lines = state.register.map((r) => {
-    const w = new Date(r.when);
-    return [r.ref, w.toLocaleDateString("fr-FR"), w.toLocaleTimeString("fr-FR"), r.label, r.status, r.label ? pct(r.conf) : "", r.file]
-      .map((x) => `"${String(x).replaceAll('"', '""')}"`).join(";");
-  });
+function downloadCSV(name, head, rows) {
+  const lines = rows.map((r) => r.map((x) => `"${String(x ?? "").replaceAll('"', '""')}"`).join(";"));
   const blob = new Blob(["﻿" + [head.join(";"), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
-  Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `registre-controles-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+  Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${name}-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+}
+$("reg-export").addEventListener("click", () => {
+  if (!state.register.length) return toast("Le registre des photos est vide.");
+  downloadCSV("registre-photos", ["reference", "date", "heure", "plaque", "statut", "fiabilite", "fichier"],
+    state.register.map((r) => {
+      const w = new Date(r.when);
+      return [r.ref, w.toLocaleDateString("fr-FR"), w.toLocaleTimeString("fr-FR"), r.label, r.status, r.label ? pct(r.conf) : "", r.file];
+    }));
 });
 $("reg-clear").addEventListener("click", () => {
-  if (!state.register.length || !confirm("Vider tout le registre de ce poste ?")) return;
+  if (!state.register.length || !confirm("Vider le registre des photos de ce poste ?")) return;
   state.register = []; saveRegister(); updateCount(); renderRegister(); renderRecent();
 });
+
+// ------------------------------------------------------------ registre des vidéos (gardé dans ce navigateur)
+// Une ligne par vidéo analysée, avec ses plaques acceptées. La vidéo elle-même n'est pas gardée.
+function loadVideoRegister() { try { return JSON.parse(localStorage.getItem("lapi-registre-videos") || "[]"); } catch { return []; } }
+function saveVideoRegister() {
+  try { localStorage.setItem("lapi-registre-videos", JSON.stringify(state.videos)); }
+  catch { state.videos = state.videos.slice(0, 20); try { localStorage.setItem("lapi-registre-videos", JSON.stringify(state.videos)); } catch {} }
+}
+function addVideoToRegister(j) {
+  if (state.videos.some((x) => x.job === j.id)) return false;      // page rechargée : déjà enregistrée
+  const list = j.result.vehicles, n = (s) => list.filter((v) => v.status === s).length;
+  state.videos.unshift({
+    ref: `VID-${j.id.toUpperCase()}`, job: j.id, when: new Date().toISOString(), file: j.name,
+    duration: j.meta.duration, stride: j.stride, seconds: j.result.seconds, device: j.result.device,
+    vehicles: list.length, accepted: n("acceptée"), uncertain: n("incertaine"),
+    plates: list.filter((v) => v.status === "acceptée")
+      .map((v) => ({ id: v.id, label: v.label, first: v.first, last: v.last, votes: v.votes, conf: v.conf })),
+  });
+  state.videos = state.videos.slice(0, 100);
+  saveVideoRegister(); updateCount(); renderVideoRegister();
+  return true;
+}
+const normPlate = (s) => s.trim().toUpperCase().replace(/\s+/g, "").replace(TUNIS, "T");
+function renderVideoRegister() {
+  const q = normPlate($("regv-search").value);
+  const rows = state.videos.filter((r) => !q || r.plates.some((p) => p.label.includes(q)));
+  $("regv-empty").classList.toggle("hidden", rows.length > 0);
+  $("regv-empty").textContent = state.videos.length ? "Aucune vidéo ne contient cette plaque." : "Aucune vidéo enregistrée.";
+  $("regv-body").innerHTML = rows.map((r) => {
+    const w = new Date(r.when);
+    const chips = r.plates.length ? `<div class="chips">${r.plates.map((p) =>
+      `<span class="chip${q && p.label.includes(q) ? " hit" : ""}" title="véhicule #${p.id} · ${fmtT(p.first)} → ${fmtT(p.last)} · ${p.votes} votes">${plateInline(p.label)}</span>`).join("")}</div>`
+      : `<span class="text-muted">aucune</span>`;
+    return `<tr><td class="font-mono text-muted">${esc(r.ref)}</td><td>${w.toLocaleDateString("fr-FR")} · ${w.toLocaleTimeString("fr-FR")}</td>
+      <td class="text-muted">${esc(r.file)}</td><td>${fr(r.duration, 1)} s</td>
+      <td>${r.vehicles} <span class="text-muted">· ${r.accepted} acceptées</span></td>
+      <td class="chips-cell">${chips}</td>
+      <td class="text-muted">${fr(r.seconds, 1)} s · ${r.device === "cuda" ? "GPU" : "CPU"} · 1 image sur ${r.stride}</td></tr>`;
+  }).join("");
+}
+$("regv-search").addEventListener("input", renderVideoRegister);
+$("regv-export").addEventListener("click", () => {
+  if (!state.videos.length) return toast("Le registre des vidéos est vide.");
+  const rows = [];
+  for (const r of state.videos) {
+    const w = new Date(r.when);
+    for (const p of r.plates)
+      rows.push([r.ref, w.toLocaleDateString("fr-FR"), w.toLocaleTimeString("fr-FR"), r.file, p.label, `#${p.id}`,
+        fr(p.first, 2), fr(p.last, 2), p.votes, pct(p.conf)]);
+  }
+  downloadCSV("registre-videos", ["reference", "date", "heure", "fichier", "plaque", "vehicule", "apparition_s", "disparition_s", "votes", "fiabilite"], rows);
+});
+$("regv-clear").addEventListener("click", () => {
+  if (!state.videos.length || !confirm("Vider le registre des vidéos de ce poste ?")) return;
+  state.videos = []; saveVideoRegister(); updateCount(); renderVideoRegister();
+});
+
+// les deux parties du registre
+function regTab(which) {
+  state.regTab = which;
+  document.querySelectorAll("#reg-tabs button").forEach((b) => b.classList.toggle("is-on", b.dataset.reg === which));
+  $("reg-photos").classList.toggle("hidden", which !== "photos");
+  $("reg-videos").classList.toggle("hidden", which !== "videos");
+}
+document.querySelectorAll("#reg-tabs button").forEach((b) => b.addEventListener("click", () => regTab(b.dataset.reg)));
 
 // ------------------------------------------------------------ fonctionnement : le pipeline interactif
 const STAGES = [
@@ -493,13 +608,168 @@ const TOOLS = [
 ];
 $("tools").innerHTML = TOOLS.map(([n, r]) => `<div class="tool"><b>${n}</b><p>${r}</p></div>`).join("");
 
+// ------------------------------------------------------------ vidéo
+// La vidéo est envoyée au serveur (POST /api/video), qui la traite en arrière-plan.
+// La page demande où en est le traitement toutes les 0,6 s, puis affiche la vidéo annotée et le tableau.
+const V = { job: null, timer: null, stride: 3, filter: "acceptée" };
+const VIDEO_EXT = /\.(mp4|mov|avi|mkv|webm|m4v)$/i;
+const V_STATUS = { "acceptée": ["ok", "Acceptée"], "incertaine": ["warn", "Incertaine"], "illisible": ["bad", "Illisible"] };
+const fmtT = (s) => `${Math.floor(s / 60)}:${fr(s % 60, 1).padStart(4, "0")}`;
+
+function vState(which) {
+  for (const id of ["v-empty", "v-busy", "v-done"]) $(id).classList.toggle("hidden", id !== which);
+  $("v-new").classList.toggle("hidden", which !== "v-done");
+  $("v-sum-empty").classList.toggle("hidden", which === "v-done");
+  $("v-sum").classList.toggle("hidden", which !== "v-done");
+  $("v-table-wrap").classList.toggle("hidden", which !== "v-done");
+}
+function vReset() {
+  clearTimeout(V.timer);
+  V.job = null;
+  $("v-video").removeAttribute("src"); $("v-video").load();
+  $("v-ref").textContent = "";
+  vState("v-empty");
+}
+
+async function vUpload(file) {
+  if (!file) return;
+  if (!VIDEO_EXT.test(file.name)) return toast("Format non pris en charge : envoyer une vidéo MP4, MOV, AVI, MKV ou WEBM.");
+  vState("v-busy");
+  $("v-busy-name").textContent = file.name;
+  $("v-bar").style.width = "0%";
+  $("v-pct").textContent = "Envoi de la vidéo…";
+  $("v-eta").textContent = `${fr(file.size / 2 ** 20, 1)} Mo`;
+  $("v-live").innerHTML = "";
+  const form = new FormData();
+  form.append("file", file);
+  form.append("stride", V.stride);
+  try {
+    const res = await fetch("/api/video", { method: "POST", body: form });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.detail || `erreur ${res.status}`);
+    vPoll(d.id);
+  } catch (err) {
+    toast(`Vidéo refusée : ${err.message}`);
+    vState("v-empty");
+  }
+}
+
+async function vPoll(id) {
+  clearTimeout(V.timer);
+  let j;
+  try {
+    const res = await fetch(`/api/video/${id}`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `erreur ${res.status}`);
+    j = await res.json();
+  } catch (err) {
+    toast(`Suivi impossible : ${err.message}`);
+    return vReset();
+  }
+  V.job = j;
+  if (j.status === "done") return vShow(j);
+  if (j.status === "error") { toast(`Erreur pendant l'analyse : ${j.error}`); return vReset(); }
+  if (j.status === "cancelled") { toast("Analyse annulée."); return vReset(); }
+  vProgress(j);
+  V.timer = setTimeout(() => vPoll(id), 600);
+}
+
+function vProgress(j) {
+  vState("v-busy");
+  $("v-busy-name").textContent = j.name;
+  const p = j.progress, total = p.total || j.meta.frames || 1;
+  const ratio = Math.min(1, p.frame / total);
+  $("v-bar").style.width = `${(100 * ratio).toFixed(1)}%`;
+  $("v-pct").textContent = j.status === "queued" ? "En attente…" : `${Math.round(100 * ratio)} %`;
+  const left = p.speed > 0 ? (total - p.frame) / j.stride / p.speed : null;
+  $("v-eta").textContent = p.phase === "encoding" ? "finalisation de la vidéo annotée…"
+    : left !== null && p.frame ? `environ ${Math.ceil(left)} s restantes` : "démarrage des modèles…";
+  $("v-live").innerHTML = [
+    ["Image", `${p.frame} / ${total}`], ["Vitesse", `${fr(p.speed, 1)} images/s`],
+    ["Véhicules suivis", p.vehicles], ["Plaques acceptées", p.accepted],
+  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+}
+
+function vShow(j) {
+  const r = j.result, m = j.meta, list = r.vehicles;
+  const n = (s) => list.filter((v) => v.status === s).length;
+  vState("v-done");
+  $("v-video").src = `/api/video/${j.id}/annotee.mp4`;
+  $("v-name").textContent = j.name;
+  $("v-meta").textContent = `${m.width} × ${m.height} · ${fr(m.duration, 1)} s · ${Math.round(m.fps)} images/s`;
+  $("v-ref").textContent = `VID-${j.id.toUpperCase()}`;
+  $("v-facts").innerHTML = [
+    ["Durée de la vidéo", `${fr(m.duration, 1)} s`], ["Images analysées", `${r.frames} (1 sur ${j.stride})`],
+    ["Temps d'analyse", `${fr(r.seconds, 1)} s`], ["Vitesse", `${fr(r.speed, 1)} images/s (${r.device === "cuda" ? "GPU" : "CPU"})`],
+    ["Véhicules suivis", list.length], ["Plaques acceptées", n("acceptée")],
+    ["Incertaines", n("incertaine")], ["Illisibles", n("illisible")],
+  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  $("v-rule-votes").textContent = r.settings.min_votes;
+  $("v-rule-conf").textContent = `${pct(r.settings.min_conf)} %`;
+  $("v-dl-video").href = `/api/video/${j.id}/annotee.mp4`;
+  $("v-dl-video").download = `${j.name.replace(/\.[^.]+$/, "")}-annotee.mp4`;
+  $("v-dl-csv").href = `/api/video/${j.id}/vehicules.csv`;
+  vTable();
+  if (addVideoToRegister(j)) toast(`Vidéo ajoutée au registre (${n("acceptée")} plaques acceptées).`);
+}
+
+function vTable() {
+  if (!V.job || !V.job.result) return;
+  const q = $("v-search").value.trim().toUpperCase().replace(/\s+/g, "").replace(TUNIS, "T");
+  const rows = V.job.result.vehicles.filter((v) =>
+    (V.filter === "all" || v.status === V.filter) && (!q || (v.label || v.candidate).toUpperCase().includes(q)));
+  $("v-table-empty").classList.toggle("hidden", rows.length > 0);
+  $("v-table-empty").textContent = q ? "Aucun véhicule ne correspond à la recherche." : "Aucun véhicule dans cette catégorie.";
+  $("v-body").innerHTML = rows.map((v) => {
+    const [cls, tag] = V_STATUS[v.status];
+    const text = v.label ? `<span class="pl">${plateInline(v.label)}</span>`
+      : v.candidate ? `<span class="pl cand" title="meilleure lecture, pas assez sûre">${plateInline(v.candidate)} ?</span>` : "—";
+    return `<tr><td class="font-mono text-muted">#${v.id}</td>
+      <td>${v.crop ? `<img class="v-crop" src="${v.crop}" alt="plaque du véhicule ${v.id}">` : ""}</td>
+      <td>${text}</td><td><span class="tag ${cls}">${tag}</span></td>
+      <td>${v.votes ? `${v.votes} / ${v.valid_readings}` : "—"}</td>
+      <td>${v.conf !== null ? pct(v.conf) + " %" : "—"}</td>
+      <td><button class="seek" data-t="${v.first}">${fmtT(v.first)} → ${fmtT(v.last)}</button></td>
+      <td class="text-muted">${esc(cap(v.type))}</td></tr>`;
+  }).join("");
+  document.querySelectorAll(".seek").forEach((b) => b.addEventListener("click", () => {
+    const vid = $("v-video");
+    vid.currentTime = Number(b.dataset.t);
+    vid.play().catch(() => {});
+    vid.scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+}
+
+$("v-file").addEventListener("change", (e) => { vUpload(e.target.files[0]); e.target.value = ""; });
+const vDrop = $("v-drop");
+["dragenter", "dragover"].forEach((ev) => vDrop.addEventListener(ev, (e) => { e.preventDefault(); vDrop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => vDrop.addEventListener(ev, (e) => { e.preventDefault(); vDrop.classList.remove("over"); }));
+vDrop.addEventListener("drop", (e) => vUpload(e.dataTransfer.files[0]));
+document.querySelectorAll("#v-stride button").forEach((b) => b.addEventListener("click", () => {
+  V.stride = Number(b.dataset.stride);
+  document.querySelectorAll("#v-stride button").forEach((x) => x.classList.toggle("is-on", x === b));
+}));
+document.querySelectorAll("#v-filter button").forEach((b) => b.addEventListener("click", () => {
+  V.filter = b.dataset.f;
+  document.querySelectorAll("#v-filter button").forEach((x) => x.classList.toggle("is-on", x === b));
+  vTable();
+}));
+$("v-search").addEventListener("input", vTable);
+$("v-cancel").addEventListener("click", async () => {
+  if (!V.job) return vReset();
+  $("v-pct").textContent = "Annulation…";
+  await fetch(`/api/video/${V.job.id}/cancel`, { method: "POST" }).catch(() => {});
+});
+$("v-new").addEventListener("click", vReset);
+
 // ------------------------------------------------------------ démarrage
 async function init() {
   updateCount(); renderRecent();
+  openFromHash();                                 // la page demandée dans l'adresse, sinon le contrôle (dernier mode)
   try {
     const s = await (await fetch("/api/status")).json();
     $("sys").className = "sys ready";
-    $("sys-text").textContent = "Système prêt";
+    $("sys-text").textContent = `Système prêt · ${s.device === "cuda" ? "GPU" : "CPU"}`;
+    if (s.video_job) vPoll(s.video_job);          // page rechargée : on retrouve la dernière vidéo
     if (s.examples.length) {
       $("examples-wrap").classList.remove("hidden");
       $("examples").innerHTML = s.examples.map((n) =>

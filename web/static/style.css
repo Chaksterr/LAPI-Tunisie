@@ -85,7 +85,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 /* ------------------------------------------------------------ titres de page, boutons, champs */
 .page-wrap { padding-top: 26px; padding-bottom: 48px; }
-.page-head { border-bottom: 1px solid var(--rule); padding-bottom: 14px; margin-bottom: 22px; }
+.page-head { border-bottom: 1px solid var(--rule); padding-bottom: 14px; margin-bottom: 22px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
 .page-head h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.015em; }
 .page-head p { margin: 4px 0 0; color: var(--muted); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; font-size: 14px; font-weight: 500;
@@ -114,7 +115,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .panel { background: var(--sheet); border: 1px solid var(--rule); }
 .panel-head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--rule); }
 .panel-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
-.sec { font-family: "Plex Mono", monospace; font-weight: 600; font-size: 13px; color: #fff; background: var(--ink); min-width: 22px; height: 22px; display: grid; place-items: center; padding: 0 5px; }
+.sec { font-family: "Plex Mono", monospace; font-weight: 600; font-size: 13px; color: var(--sheet); background: var(--ink); min-width: 22px; height: 22px; display: grid; place-items: center; padding: 0 5px; }
 .muted-note { font-size: 13px; color: var(--muted); font-style: italic; }
 .field-label { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
@@ -338,7 +339,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .drawer-body { flex: 1; overflow-y: auto; padding: 20px 22px; display: grid; gap: 22px; align-content: start; }
 .drawer fieldset { border: 0; padding: 0; margin: 0; }
 .drawer legend { display: flex; align-items: center; gap: 10px; font-weight: 600; margin-bottom: 8px; padding: 0; }
-.drawer legend span { font-family: "Plex Mono", monospace; font-size: 12.5px; color: #fff; background: var(--ink); width: 20px; height: 20px; display: grid; place-items: center; }
+.drawer legend span { font-family: "Plex Mono", monospace; font-size: 12.5px; color: var(--sheet); background: var(--ink); width: 20px; height: 20px; display: grid; place-items: center; }
 .drawer-foot { display: flex; gap: 10px; padding: 16px 22px; border-top: 1px solid var(--rule); }
 .choices { border: 1px solid var(--rule); }
 .choice { display: block; width: 100%; text-align: left; padding: 11px 14px 11px 40px; position: relative; background: var(--sheet); }
@@ -402,3 +403,45 @@ footer { border-top: 1px solid var(--rule); padding: 18px 0; font-size: 13px; co
   60% { transform: translate(2px, -1px); } 80% { transform: translate(-1px, 1px); } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ------------------------------------------------------------ vidéo */
+.v-opts { width: 100%; max-width: 620px; text-align: center; }
+.v-opts .seg { flex-wrap: wrap; justify-content: center; }
+.v-opts .muted-note { margin: 8px 0 0; }
+.v-busy { flex: 1; padding: 28px 24px; display: flex; flex-direction: column; justify-content: center; }
+.v-name { margin: 0 0 14px; font-weight: 600; overflow-wrap: anywhere; }
+.vbar { height: 12px; border: 1px solid var(--ink); background: var(--sheet2); }
+.vbar i { display: block; height: 100%; width: 0; background: var(--red); transition: width .4s ease; }
+.v-pct { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0 0; font-size: 13px; color: var(--muted); font-family: "Plex Mono", monospace; }
+.v-pct b { color: var(--ink); }
+.v-busy .btn { align-self: flex-start; }
+.v-player { flex: 1; background: var(--photo); display: flex; align-items: center; justify-content: center; min-height: 300px; }
+.v-player video { display: block; width: 100%; max-height: 620px; background: #000; }
+.v-legend { margin-top: 16px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.v-legend p { margin: 0; }
+.v-legend .tag { margin-right: 6px; }
+#v-sum .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reg .v-crop { width: auto; height: 34px; max-width: 130px; object-fit: contain; background: #000; }
+.seek { font-family: "Plex Mono", monospace; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+.seek:hover { color: var(--red); }
+.reg .cand { color: var(--muted); font-weight: 500; }
+
+/* ------------------------------------------------------------ registre : photos / vidéos */
+.reg-tabs { display: flex; margin-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.reg-tabs button { padding: 9px 18px; font-size: 14.5px; font-weight: 500; color: var(--muted); border: 1px solid transparent; border-bottom: 0; margin-bottom: -2px; }
+.reg-tabs button:hover { color: var(--ink); }
+.reg-tabs button.is-on { color: var(--ink); font-weight: 600; background: var(--sheet); border-color: var(--rule); border-top: 4px solid var(--red); }
+.reg td.chips-cell { white-space: normal; min-width: 260px; max-width: 520px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-family: "Plex Mono", "Plex Arabic", monospace; font-size: 12.5px; font-weight: 600; padding: 1px 7px; border: 1px solid var(--rule); background: var(--sheet); white-space: nowrap; }
+.chip.hit { border-color: var(--red); color: var(--red); }
+
+/* ------------------------------------------------------------ contrôle : choix photo / vidéo */
+.mode-switch { display: inline-flex; border: 1.5px solid var(--ink); background: var(--sheet); }
+.mode-switch button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; font-size: 14.5px; font-weight: 500; color: var(--muted); }
+.mode-switch button + button { border-left: 1.5px solid var(--ink); }
+.mode-switch button svg { width: 18px; height: 18px; }
+.mode-switch button:hover { color: var(--ink); }
+.mode-switch button.is-on { background: var(--ink); color: var(--sheet); font-weight: 600; }
+.pl-inline { unicode-bidi: isolate; white-space: nowrap; }
+.pl-inline bdi { font-family: "Plex Arabic", sans-serif; font-weight: 700; }

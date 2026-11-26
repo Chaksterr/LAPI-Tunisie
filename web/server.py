@@ -82,7 +82,9 @@ def status():
     examples = sorted(p.name for p in (STATIC / "examples").glob("*")
                       if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
     return {"device": anpr.DEVICE, "crnn_epoch": crnn.get("epoch"), "crnn_val_exact": crnn.get("val_exact"),
-            "easyocr_loaded": anpr.MODELS["easyocr"] is not None, "measured": MEASURED, "examples": examples}
+            "easyocr_loaded": anpr.MODELS["easyocr"] is not None, "measured": MEASURED, "examples": examples,
+            # dernier traitement vidéo : la page le retrouve si elle est rechargée
+            "video_job": next(reversed(JOBS), None)}
 
 
 @app.post("/api/analyze")
@@ -91,6 +93,8 @@ def analyze(file: UploadFile = File(...), ocr: str = Form("crnn"), enhance: bool
     """Analyse une photo : véhicules, plaques, lecture, règles. Renvoie tout ce que la page affiche."""
     if ocr not in ("crnn", "easyocr"):
         raise HTTPException(400, "ocr doit valoir 'crnn' ou 'easyocr'")
+    if video_running():
+        raise HTTPException(409, "une vidéo est en cours d'analyse : réessayer quand elle sera terminée")
     img = cv2.imdecode(np.frombuffer(file.file.read(), np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise HTTPException(400, "fichier illisible : envoyer une image JPG ou PNG")
@@ -176,3 +180,165 @@ def analyze(file: UploadFile = File(...), ocr: str = Form("crnn"), enhance: bool
         "plates": plates, "main": results.index(main) if main is not None else None,
         "images": images, "log": log,
     }
+
+
+# ============================================================ vidéo
+# Une vidéo prend de quelques secondes à quelques minutes : elle est traitée dans un thread,
+# et la page demande régulièrement où en est le traitement (GET /api/video/{id}).
+# Un seul traitement à la fois (même verrou que les photos : les modèles ne sont pas partagés).
+VIDEO_DIR = ROOT / "data" / "videos" / "web"         # data/videos/ est ignoré par git
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
+VIDEO_MAX_MB = 500
+VIDEO_MAX_S = 300                                    # 5 minutes au plus : au-delà, couper un extrait
+JOBS = {}
+
+
+class Cancelled(Exception):
+    pass
+
+
+def video_running():
+    return any(j["status"] in ("queued", "running") for j in JOBS.values())
+
+
+def video_public(job):
+    """Ce que la page reçoit sur un traitement (sans les chemins de fichiers)."""
+    keys = ("id", "status", "name", "meta", "stride", "progress", "result", "error")
+    return {k: job.get(k) for k in keys}
+
+
+def clean_old_videos(keep):
+    """Ne garde sur le disque que le traitement en cours : les vidéos sont lourdes.
+    On parcourt le dossier lui-même (et pas seulement JOBS), pour supprimer aussi
+    les traitements faits avant un redémarrage du serveur."""
+    import shutil
+    for jid in list(JOBS):
+        if jid != keep and JOBS[jid]["status"] not in ("queued", "running"):
+            del JOBS[jid]
+    for folder in VIDEO_DIR.iterdir():
+        if folder.is_dir() and folder.name not in JOBS:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def run_video_job(job):
+    def on_progress(info):
+        if job["cancel"]:
+            raise Cancelled()
+        job["progress"] = info
+
+    with LOCK:
+        if job["cancel"]:
+            job["status"] = "cancelled"
+            return
+        job["status"] = "running"
+        try:
+            res = anpr.run_video(job["src"], out_video=job["dir"] / "annotee.mp4",
+                                 out_csv=job["dir"] / "vehicules.csv", stride=job["stride"],
+                                 progress=False, on_progress=on_progress, keep_crops=True)
+        except Cancelled:
+            job["status"] = "cancelled"
+            return
+        except Exception as e:                       # erreur affichée dans la page
+            job["status"], job["error"] = "error", str(e)
+            return
+        finally:
+            job["src"].unlink(missing_ok=True)       # la vidéo d'origine n'est plus utile
+
+    vehicles = []
+    for r in res["vehicles"]:
+        vehicles.append({
+            "id": r["id"], "type": VEHICLE_FR.get(r["type"], r["type"]), "status": r["status"],
+            "label": r["label"], "candidate": r["candidate"], "votes": r["votes"],
+            "valid_readings": r["valid_readings"], "readings": r["readings"],
+            "conf": r["conf"], "first": r["first_s"], "last": r["last_s"],
+            "crop": to_b64(r["crop"], max_w=260) if r.get("crop") is not None else None,
+        })
+    job["result"] = {
+        "vehicles": vehicles, "seconds": round(res["seconds"], 1), "frames": res["frames"],
+        "speed": round(res["frames"] / max(res["seconds"], 1e-9), 1), "device": anpr.DEVICE,
+        "settings": {"min_votes": anpr.MIN_VOTES, "min_conf": anpr.MIN_VOTE_CONF, "stop_votes": anpr.STOP_VOTES},
+    }
+    job["status"] = "done"
+
+
+@app.post("/api/video")
+def video_upload(file: UploadFile = File(...), stride: int = Form(anpr.VIDEO_STRIDE)):
+    """Reçoit une vidéo, vérifie qu'elle est lisible, puis lance son traitement en arrière-plan."""
+    import shutil
+    import uuid
+    if video_running():
+        raise HTTPException(409, "une vidéo est déjà en cours d'analyse")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in VIDEO_EXT:
+        raise HTTPException(400, "format non pris en charge : envoyer une vidéo MP4, MOV, AVI, MKV ou WEBM")
+    if not 1 <= stride <= 10:
+        raise HTTPException(400, "stride doit être compris entre 1 et 10")
+
+    jid = uuid.uuid4().hex[:8]
+    folder = VIDEO_DIR / jid
+    folder.mkdir(parents=True, exist_ok=True)
+    src = folder / f"source{ext}"
+    with open(src, "wb") as out:
+        shutil.copyfileobj(file.file, out, length=4 << 20)
+    if src.stat().st_size > VIDEO_MAX_MB << 20:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(413, f"vidéo trop lourde (plus de {VIDEO_MAX_MB} Mo)")
+
+    cap = cv2.VideoCapture(str(src))
+    ok, _ = cap.read()
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    meta = {"width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+            "fps": round(fps, 2), "frames": frames, "duration": round(frames / fps, 1),
+            "size_mb": round(src.stat().st_size / 2**20, 1)}
+    cap.release()
+    if not ok:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(400, "vidéo illisible")
+    if meta["duration"] > VIDEO_MAX_S:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise HTTPException(400, f"vidéo trop longue ({meta['duration']:.0f} s) : "
+                                 f"couper un extrait de {VIDEO_MAX_S // 60} minutes au plus")
+
+    job = {"id": jid, "status": "queued", "name": file.filename, "meta": meta, "stride": stride,
+           "progress": {"frame": 0, "total": frames, "processed": 0, "speed": 0, "vehicles": 0, "accepted": 0},
+           "result": None, "error": None, "cancel": False, "dir": folder, "src": src}
+    JOBS[jid] = job
+    clean_old_videos(keep=jid)
+    threading.Thread(target=run_video_job, args=(job,), daemon=True).start()
+    return video_public(job)
+
+
+def get_job(jid):
+    if jid not in JOBS:
+        raise HTTPException(404, "traitement inconnu (le serveur a peut-être redémarré)")
+    return JOBS[jid]
+
+
+@app.get("/api/video/{jid}")
+def video_status(jid: str):
+    return video_public(get_job(jid))
+
+
+@app.post("/api/video/{jid}/cancel")
+def video_cancel(jid: str):
+    job = get_job(jid)
+    job["cancel"] = True
+    return {"ok": True}
+
+
+@app.get("/api/video/{jid}/annotee.mp4")
+def video_file(jid: str):
+    job = get_job(jid)
+    if job["status"] != "done":
+        raise HTTPException(409, "traitement pas encore terminé")
+    return FileResponse(job["dir"] / "annotee.mp4", media_type="video/mp4")
+
+
+@app.get("/api/video/{jid}/vehicules.csv")
+def video_csv(jid: str):
+    job = get_job(jid)
+    if job["status"] != "done":
+        raise HTTPException(409, "traitement pas encore terminé")
+    return FileResponse(job["dir"] / "vehicules.csv", media_type="text/csv",
+                        filename=f"video-{Path(job['name']).stem}-vehicules.csv")

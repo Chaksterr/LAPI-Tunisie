@@ -495,3 +495,252 @@ def levenshtein(a, b):
 def cer(pred, truth):
     """Taux d'erreur par caractère : modifications nécessaires / longueur de la vérité."""
     return levenshtein(pred, truth) / max(len(truth), 1)
+
+
+# ------------------------------------------------------------------ vidéo
+# Le pipeline image est réutilisé tel quel. La vidéo ajoute deux choses :
+#   - le suivi : chaque véhicule garde le même identifiant d'une image à l'autre (ByteTrack) ;
+#   - le vote : les lectures d'un même véhicule donnent une seule plaque finale.
+VIDEO_STRIDE = 3        # une image traitée sur 3 (20 images/s pour une vidéo à 60 images/s)
+MIN_VOTES = 3           # plaque acceptée : au moins 3 lectures identiques...
+MIN_VOTE_CONF = 0.9     # ... avec une confiance moyenne d'au moins 0,9 (sinon « ? »)
+STOP_VOTES = 20         # plaque sûre : 20 votes et au moins 80 % des lectures valides,
+STOP_SHARE = 0.8        # on arrête alors de la lire (on continue de suivre le véhicule)
+
+
+def ascii_plate(text):
+    """OpenCV ne dessine pas l'arabe : "117 تونس 3989" -> "117 TN 3989"."""
+    return str(text).replace(TUNIS, "TN").replace(NT, "NT")
+
+
+def new_tracker_model():
+    """Un YOLO11s neuf pour chaque vidéo : son suivi repart de zéro, et le modèle
+    MODELS["vehicle"] des photos n'est pas modifié."""
+    from ultralytics import YOLO
+    return YOLO(getattr(MODELS["vehicle"], "ckpt_path", None) or "yolo11s.pt")
+
+
+def track_vehicles(model, img, conf=0.4):
+    """Comme detect_vehicles, avec en plus un identifiant stable par véhicule (ByteTrack)."""
+    r = model.track(img, classes=list(VEHICLES), conf=conf, agnostic_nms=True, persist=True,
+                    tracker="bytetrack.yaml", verbose=False)[0]
+    if r.boxes.id is None:
+        return []
+    return [{"id": int(i), "box": [int(v) for v in b], "cls": VEHICLES[int(c)], "conf": float(p)}
+            for b, i, c, p in zip(r.boxes.xyxy.tolist(), r.boxes.id.tolist(),
+                                  r.boxes.cls.tolist(), r.boxes.conf.tolist())]
+
+
+def read_vehicle_plate(img, vehicle_box, conf_plate=0.25, ocr="crnn"):
+    """Étapes 3 à 6 pour un véhicule : plaque cherchée dans sa boîte, puis lue et validée.
+    None si aucune plaque ; "text" absent si la plaque est trop petite pour être lue."""
+    x1, y1, x2, y2 = expand(vehicle_box, img.shape)
+    p = detect_plate(img[y1:y2, x1:x2], conf_plate)
+    if p is None:
+        return None
+    b = p["box"]
+    box = [b[0] + x1, b[1] + y1, b[2] + x1, b[3] + y1]
+    w, h = box[2] - box[0], box[3] - box[1]
+    out = {"box": box, "plate_conf": p["conf"], "area": w * h}
+    if min(w, h) >= MIN_PLATE_H:
+        r = read_plate(img, box, ocr)
+        out.update({"text": r["text"], "valid": r["valid"], "conf": float(r["conf"])})
+    return out
+
+
+def vote(readings):
+    """Plaque finale d'un véhicule : parmi les lectures valides, le texte dont la somme des
+    confiances est la plus grande. None s'il n'y a aucune lecture valide.
+    "accepted" : assez de votes et assez sûrs pour être affichée ;
+    "sure" : assez de votes concordants pour arrêter de lire cette plaque."""
+    scores, counts = {}, {}
+    for r in readings:
+        if r["valid"]:
+            scores[r["text"]] = scores.get(r["text"], 0.0) + r["conf"]
+            counts[r["text"]] = counts.get(r["text"], 0) + 1
+    if not scores:
+        return None
+    text = max(scores, key=scores.get)
+    votes, valid = counts[text], sum(counts.values())
+    conf = scores[text] / votes
+    accepted = votes >= MIN_VOTES and conf >= MIN_VOTE_CONF
+    return {"text": text, "votes": votes, "valid_readings": valid, "conf": conf,
+            "accepted": accepted,
+            "sure": accepted and votes >= STOP_VOTES and votes / valid >= STOP_SHARE}
+
+
+def draw_video_frame(img, items, t):
+    """Une image de la vidéo annotée : véhicule (vert si sa plaque est acceptée, orange sinon),
+    plaque (jaune), et au-dessus du véhicule son identifiant et la plaque votée (ou « ? »)."""
+    out = img.copy()
+    th = max(2, img.shape[1] // 640)
+    scale = img.shape[1] / 1600
+    for v, p, best in items:
+        if best and not best["accepted"]:
+            best = None
+        colour = (60, 200, 60) if best else (0, 160, 255)
+        x1, y1, x2, y2 = v["box"]
+        cv2.rectangle(out, (x1, y1), (x2, y2), colour, th)
+        if p:
+            px1, py1, px2, py2 = p["box"]
+            cv2.rectangle(out, (px1, py1), (px2, py2), (0, 230, 255), th)
+        text = f"#{v['id']} " + (f"{ascii_plate(best['text'])}  ({best['votes']}/{best['valid_readings']})"
+                                 if best else "?")
+        (tw, tht), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, th)
+        ty = max(tht + base + 4, y1 - 6)
+        cv2.rectangle(out, (x1, ty - tht - base - 4), (x1 + tw + 8, ty + 2), colour, -1)
+        cv2.putText(out, text, (x1 + 4, ty - base), cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), th)
+    cv2.putText(out, f"{t:6.2f} s", (12, int(40 * scale) + 12), cv2.FONT_HERSHEY_SIMPLEX,
+                scale, (255, 255, 255), th)
+    return out
+
+
+def run_video(path, out_video=None, out_csv=None, stride=VIDEO_STRIDE, ocr="crnn",
+              conf_vehicle=0.4, conf_plate=0.25, progress=True, on_progress=None, keep_crops=False):
+    """Pipeline vidéo : suivi des véhicules, lecture de leur plaque sur plusieurs images,
+    vote. Renvoie une ligne par véhicule ; écrit si demandé la vidéo annotée et le CSV.
+
+    on_progress(info) : appelée toutes les 10 images traitées (pour l'application web) ;
+    une exception levée dans on_progress arrête le traitement (annulation).
+    keep_crops : ajoute à chaque ligne "crop", l'image de la plaque votée (la plus grande)."""
+    import time
+    if MODELS[ocr] is None:
+        raise ValueError(f"modèle {ocr} non chargé : appeler load_models()")
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise ValueError(f"vidéo illisible : {path}")
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
+    model = new_tracker_model()
+    tracks, writer, tmp_video = {}, None, None
+    index, processed, start = -1, 0, time.time()
+
+    def report():
+        return {"frame": index + 1, "total": total, "processed": processed,
+                "speed": processed / max(time.time() - start, 1e-9), "vehicles": len(tracks),
+                "accepted": sum(1 for tr in tracks.values() if tr["best"] and tr["best"]["accepted"])}
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            index += 1
+            if index % stride:
+                continue
+            t = index / fps
+            # Les véhicules sont cherchés sur l'image réduite (comme pour les photos),
+            # les plaques sur l'image en pleine résolution, pour lire le plus de détails possible.
+            scale = min(1.0, MAX_SIDE / max(frame.shape[:2]))
+            small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame
+            items = []
+            for v in track_vehicles(model, small, conf_vehicle):
+                v["box"] = [int(c / scale) for c in v["box"]]
+                tr = tracks.setdefault(v["id"], {"cls": v["cls"], "first": t, "frames": 0, "readings": [],
+                                                 "best": None, "crops": {}})
+                tr["last"], tr["frames"] = t, tr["frames"] + 1
+                p = None
+                if not (tr["best"] and tr["best"]["sure"]):     # plaque déjà sûre : plus besoin de la lire
+                    p = read_vehicle_plate(frame, v["box"], conf_plate, ocr)
+                    if p and "text" in p:
+                        tr["readings"].append({**p, "frame": index, "time": t})
+                        tr["best"] = vote(tr["readings"])
+                        # la plus grande image de chaque texte lu, pour montrer la plaque votée
+                        if keep_crops and p["valid"] and p["area"] > tr["crops"].get(p["text"], (0, None))[0]:
+                            tr["crops"][p["text"]] = (p["area"], crop_with_margin(frame, p["box"]).copy())
+                items.append((v, p, tr["best"]))
+            processed += 1
+
+            if out_video:
+                if writer is None:
+                    tmp_video = str(out_video) + ".tmp.mp4"
+                    writer = cv2.VideoWriter(tmp_video, cv2.VideoWriter_fourcc(*"mp4v"), fps / stride,
+                                             (frame.shape[1], frame.shape[0]))
+                writer.write(draw_video_frame(frame, items, t))
+            if on_progress and processed % 10 == 0:
+                on_progress(report())
+            if progress and processed % 50 == 0:
+                done = f"{index + 1}/{total}" if total else str(index + 1)
+                print(f"  image {done}  ·  {processed / (time.time() - start):.1f} images traitées/s"
+                      f"  ·  {len(tracks)} véhicules", flush=True)
+    finally:
+        cap.release()
+        if writer is not None:
+            writer.release()
+
+    elapsed = time.time() - start
+    if writer is not None:
+        if on_progress:
+            on_progress({**report(), "phase": "encoding"})      # réencodage de la vidéo annotée
+        _finish_video(tmp_video, out_video)
+    if on_progress:
+        on_progress({**report(), "frame": total or index + 1})
+
+    rows = []
+    for tid, tr in sorted(tracks.items(), key=lambda kv: kv[1]["first"]):
+        best = tr["best"]
+        ok = bool(best and best["accepted"])
+        biggest = max(tr["readings"], key=lambda r: r["area"]) if tr["readings"] else None
+        rows.append({
+            "id": tid, "type": tr["cls"],
+            # acceptée : plaque affichée ; incertaine : des lectures valides mais pas assez ;
+            # illisible : aucune lecture valide
+            "status": "acceptée" if ok else ("incertaine" if best else "illisible"),
+            "plate": best["text"] if ok else "",
+            "label": label(best["text"]) if ok else "",
+            "candidate": label(best["text"]) if best else "",
+            "votes": best["votes"] if best else 0,
+            "valid_readings": best["valid_readings"] if best else 0,
+            "readings": len(tr["readings"]),
+            "conf": round(best["conf"], 3) if best else None,
+            # référence pour l'évaluation : la lecture sur l'image où la plaque est la plus grande
+            "single_frame": label(biggest["text"]) if biggest else "",
+            "single_frame_valid": biggest["valid"] if biggest else False,
+            "first_s": round(tr["first"], 2), "last_s": round(tr["last"], 2), "frames": tr["frames"],
+        })
+        if keep_crops:
+            rows[-1]["crop"] = tr["crops"].get(best["text"], (0, None))[1] if best else None
+    if out_csv:
+        import pandas as pd
+        pd.DataFrame(rows).drop(columns=["crop"], errors="ignore").to_csv(out_csv, index=False, encoding="utf-8-sig")
+    if progress:
+        print(f"{processed} images traitées en {elapsed:.1f} s ({processed / max(elapsed, 1e-9):.1f} images/s), "
+              f"{len(rows)} véhicules : {sum(r['status'] == 'acceptée' for r in rows)} plaques acceptées, "
+              f"{sum(r['status'] == 'incertaine' for r in rows)} incertaines, "
+              f"{sum(r['status'] == 'illisible' for r in rows)} illisibles")
+    return {"vehicles": rows, "frames": processed, "seconds": elapsed, "fps": fps, "stride": stride}
+
+
+def _finish_video(tmp_video, out_video):
+    """Réencode en H.264 avec ffmpeg s'il est installé (lisible dans un navigateur),
+    sinon garde la vidéo OpenCV (mp4v, lisible avec VLC)."""
+    import os
+    import shutil
+    import subprocess
+    if shutil.which("ffmpeg"):
+        done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_video, "-c:v", "libx264",
+                               "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out_video)])
+        if done.returncode == 0:
+            os.remove(tmp_video)
+            return
+    os.replace(tmp_video, out_video)
+
+
+if __name__ == "__main__":
+    # python anpr.py data/videos/extrait.mp4 [--stride 3]
+    import argparse
+    from pathlib import Path
+    ap = argparse.ArgumentParser(description="Lecture des plaques sur une vidéo.")
+    ap.add_argument("video")
+    ap.add_argument("--stride", type=int, default=VIDEO_STRIDE, help="une image traitée sur N")
+    ap.add_argument("--out", default=None, help="dossier de sortie (par défaut : celui de la vidéo)")
+    args = ap.parse_args()
+    src = Path(args.video)
+    out_dir = Path(args.out) if args.out else src.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    here = Path(__file__).parent / "models"
+    load_models(str(here / "plate_detector.pt"), str(here / "crnn.pth"), str(here / "yolo11s.pt"),
+                use_easyocr=False)
+    print(f"appareil : {DEVICE}")
+    run_video(src, out_video=out_dir / f"{src.stem}_annote.mp4", out_csv=out_dir / f"{src.stem}.csv",
+              stride=args.stride)

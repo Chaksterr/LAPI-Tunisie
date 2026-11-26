@@ -1,4 +1,5 @@
 # Données : elles restent sur Kaggle, jamais sur GitHub
+# (data/videos/ : extraits vidéo de test et résultats de l'application web)
 data/
 *.zip
 

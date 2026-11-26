@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- thème appliqué avant l'affichage : pas de flash clair -> sombre au chargement -->
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("lapi-theme")
+    || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}</script>
   <title>LAPI Tunisie · Poste de contrôle</title>
   <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
   <script src="/static/vendor/tailwind.js"></script>
@@ -21,7 +24,7 @@
       --font-mono: "Plex Mono", ui-monospace, monospace;
     }
   </style>
-  <link rel="stylesheet" href="/static/style.css?v=2">
+  <link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
 
@@ -44,15 +47,23 @@
     <button class="nav is-on" data-page="control">Contrôle</button>
     <button class="nav" data-page="register">Registre <span class="nav-badge" id="nav-count">0</span></button>
     <button class="nav" data-page="pipeline">Fonctionnement</button>
-    <button class="nav" data-page="video">Vidéo <span class="nav-soon">bientôt</span></button>
     <button class="nav nav-right" id="nav-settings">Réglages du contrôle</button>
   </nav>
 </header>
 
 <main class="wrap page-wrap">
   <div class="page-head no-print">
-    <h1 id="page-title">Contrôle d'un véhicule</h1>
-    <p id="page-sub">Déposez la photo : le numéro de la plaque s'affiche dans la fiche.</p>
+    <div>
+      <h1 id="page-title">Contrôle d'un véhicule</h1>
+      <p id="page-sub">Déposez la photo : le numéro de la plaque s'affiche dans la fiche.</p>
+    </div>
+    <!-- onglet Contrôle : contrôle par photo ou par vidéo -->
+    <div id="mode-switch" class="mode-switch" role="group" aria-label="Type de contrôle">
+      <button data-mode="control" class="is-on">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="1"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2.5h5L16 6"/></svg>Photo</button>
+      <button data-mode="video">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="1"/><path d="M16 10.5l6-3.5v10l-6-3.5"/></svg>Vidéo</button>
+    </div>
   </div>
 
   <!-- ======================================================== CONTRÔLE -->
@@ -139,16 +150,23 @@
     </div>
 
     <div class="recent-block no-print">
-      <div class="block-head"><h2>Derniers contrôles</h2><button class="link" data-goto="register">Ouvrir le registre</button></div>
+      <div class="block-head"><h2>Derniers contrôles</h2><button class="link" data-goto="register" data-reg="photos">Ouvrir le registre</button></div>
       <div id="recent" class="recent"></div>
     </div>
   </section>
 
   <!-- ======================================================== REGISTRE -->
   <section id="page-register" class="page hidden">
-    <div class="panel">
+    <!-- deux historiques : les photos (onglet Contrôle) et les vidéos (onglet Vidéo) -->
+    <div id="reg-tabs" class="reg-tabs">
+      <button data-reg="photos" class="is-on">Photos <span class="nav-badge" id="reg-n-photos">0</span></button>
+      <button data-reg="videos">Vidéos <span class="nav-badge" id="reg-n-videos">0</span></button>
+    </div>
+
+    <!-- R1. photos -->
+    <div id="reg-photos" class="panel">
       <div class="panel-head flex-wrap">
-        <span class="sec">R</span><h2>Registre des contrôles</h2><span class="muted-note">enregistré sur ce poste uniquement</span>
+        <span class="sec">R1</span><h2>Contrôles par photo</h2><span class="muted-note">enregistré sur ce poste uniquement</span>
         <div class="ml-auto flex gap-2 flex-wrap">
           <input id="reg-search" class="input" placeholder="Rechercher une plaque">
           <button id="reg-export" class="btn">Exporter (CSV)</button>
@@ -160,6 +178,23 @@
           <tbody id="reg-body"></tbody></table>
       </div>
       <p id="reg-empty" class="reg-empty">Aucun contrôle enregistré.</p>
+    </div>
+
+    <!-- R2. vidéos -->
+    <div id="reg-videos" class="panel hidden">
+      <div class="panel-head flex-wrap">
+        <span class="sec">R2</span><h2>Contrôles par vidéo</h2><span class="muted-note">plaques acceptées seulement · enregistré sur ce poste uniquement</span>
+        <div class="ml-auto flex gap-2 flex-wrap">
+          <input id="regv-search" class="input" placeholder="Rechercher une plaque">
+          <button id="regv-export" class="btn">Exporter (CSV)</button>
+          <button id="regv-clear" class="btn btn-danger">Vider</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="reg"><thead><tr><th>Réf.</th><th>Date et heure</th><th>Fichier</th><th>Durée</th><th>Véhicules</th><th>Plaques acceptées</th><th>Analyse</th></tr></thead>
+          <tbody id="regv-body"></tbody></table>
+      </div>
+      <p id="regv-empty" class="reg-empty">Aucune vidéo enregistrée.</p>
     </div>
   </section>
 
@@ -192,13 +227,99 @@
     </div>
   </section>
 
-  <!-- ======================================================== VIDÉO (verrouillé) -->
+  <!-- ======================================================== VIDÉO -->
   <section id="page-video" class="page hidden">
-    <div class="panel locked">
-      <p class="stamp stamp-warn">Module non disponible</p>
-      <h2>Contrôle vidéo</h2>
-      <p>Ce module lira les plaques sur une vidéo : chaque véhicule sera suivi d'une image à l'autre,
-        et le numéro le plus fréquent sera retenu. Il sera activé dans une prochaine version.</p>
+    <div class="control-grid">
+
+      <!-- A. vidéo : dépôt, progression, puis lecture de la vidéo annotée -->
+      <div class="panel photo-card">
+        <div class="panel-head"><span class="sec">A</span><h2>Vidéo</h2>
+          <button id="v-new" class="btn btn-sm ml-auto hidden">Nouvelle vidéo</button></div>
+
+        <div id="v-empty" class="dropzone">
+          <label id="v-drop" class="drop">
+            <input type="file" id="v-file" accept="video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,video/webm,.mp4,.mov,.avi,.mkv,.webm,.m4v" class="sr-only">
+            <span class="scan-laser" aria-hidden="true"></span>
+            <span class="scan-tag tl" aria-hidden="true">ZONE DE LECTURE</span>
+            <span class="scan-tag tr" aria-hidden="true"><i></i>EN ATTENTE</span>
+            <span class="scan-tag bl" aria-hidden="true">LAPI · TN</span>
+            <span class="scan-tag br" aria-hidden="true">MP4 · MOV · AVI</span>
+            <svg viewBox="0 0 48 48" class="drop-art"><rect x="4" y="12" width="30" height="24" rx="2"/><path d="M34 21l10-6v18l-10-6"/><path d="M10 24h6M19 24h3M25 24h4"/></svg>
+            <span class="drop-title">Déposer la vidéo</span>
+            <span class="drop-sub">Glisser la vidéo ici ou <u>choisir un fichier</u></span>
+            <span class="drop-note">5 minutes au plus · 500 Mo au plus · les plaques doivent être lisibles à l'œil</span>
+          </label>
+          <div class="v-opts">
+            <p class="field-label">Images analysées</p>
+            <div id="v-stride" class="seg">
+              <button data-stride="6">Rapide · 1 sur 6</button><button data-stride="3" class="is-on">Normale · 1 sur 3</button><button data-stride="1">Complète · toutes</button>
+            </div>
+            <p class="muted-note">Moins d'images : traitement plus rapide, mais une voiture qui passe vite peut être manquée.</p>
+          </div>
+        </div>
+
+        <div id="v-busy" class="v-busy hidden">
+          <p class="field-label">Analyse en cours</p>
+          <p class="v-name" id="v-busy-name"></p>
+          <div class="vbar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i id="v-bar"></i></div>
+          <p class="v-pct"><b id="v-pct">0 %</b><span id="v-eta"></span></p>
+          <dl class="facts" id="v-live"></dl>
+          <button id="v-cancel" class="btn btn-danger mt-4">Annuler</button>
+        </div>
+
+        <div id="v-done" class="hidden">
+          <div class="v-player"><video id="v-video" controls playsinline preload="metadata"></video></div>
+          <div class="photo-bar"><b id="v-name"></b><span id="v-meta"></span></div>
+        </div>
+      </div>
+
+      <!-- B. résumé -->
+      <div class="result-col">
+        <div class="panel">
+          <div class="panel-head"><span class="sec">B</span><h2>Résumé</h2><span class="ref ml-auto" id="v-ref"></span></div>
+          <div class="fiche-body">
+            <div id="v-sum-empty">
+              <p class="empty-title">En attente d'une vidéo</p>
+              <ol class="howto">
+                <li><span><b>Suivi</b> : chaque véhicule reçoit un numéro qu'il garde d'une image à l'autre.</span></li>
+                <li><span><b>Lecture</b> : sa plaque est lue sur plusieurs images, avec le même pipeline que les photos.</span></li>
+                <li><span><b>Vote</b> : la lecture la plus fréquente est retenue ; elle n'est affichée que si elle est assez sûre.</span></li>
+              </ol>
+            </div>
+            <div id="v-sum" class="hidden">
+              <dl class="facts" id="v-facts"></dl>
+              <div class="v-legend">
+                <p><span class="tag ok">Acceptée</span> au moins <b id="v-rule-votes">3</b> lectures identiques, fiabilité moyenne ≥ <b id="v-rule-conf">90 %</b>.</p>
+                <p><span class="tag warn">Incertaine</span> des lectures au bon format, mais pas assez : la meilleure est donnée à titre indicatif.</p>
+                <p><span class="tag bad">Illisible</span> aucune lecture au format tunisien (plaque trop petite, floue ou cachée).</p>
+              </div>
+              <div class="actions">
+                <a id="v-dl-video" class="btn" download>Télécharger la vidéo</a>
+                <a id="v-dl-csv" class="btn" download>Exporter (CSV)</a>
+              </div>
+              <button class="link mt-3" data-goto="register" data-reg="videos">Voir le registre des vidéos</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C. véhicules -->
+    <div id="v-table-wrap" class="panel mt-6 hidden">
+      <div class="panel-head flex-wrap">
+        <span class="sec">C</span><h2>Véhicules suivis</h2><span class="muted-note">cliquer sur un horaire pour voir le véhicule dans la vidéo</span>
+        <div class="ml-auto flex gap-2 flex-wrap">
+          <div id="v-filter" class="seg">
+            <button data-f="acceptée" class="is-on">Acceptées</button><button data-f="incertaine">Incertaines</button><button data-f="all">Toutes</button>
+          </div>
+          <input id="v-search" class="input" placeholder="Rechercher une plaque">
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="reg"><thead><tr><th>N°</th><th>Plaque</th><th>Lecture</th><th>Statut</th><th>Votes</th><th>Fiabilité</th><th>Visible</th><th>Véhicule</th></tr></thead>
+          <tbody id="v-body"></tbody></table>
+      </div>
+      <p id="v-table-empty" class="reg-empty hidden"></p>
     </div>
   </section>
 </main>
@@ -258,6 +379,6 @@
 </aside>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=2"></script>
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>
