@@ -1,0 +1,3 @@
+ocr,n,exact_match_pct,cer,valid_format_pct,wrong_but_valid_pct,ms_per_photo,right_zone
+CRNN,50,88.0,0.025,100.0,12.0,53.4,50
+Azure AI Vision,50,84.0,0.045,88.0,4.0,558.6,50

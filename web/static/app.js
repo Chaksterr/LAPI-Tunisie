@@ -559,8 +559,8 @@ const STAGES = [
     live: (d, p) => p && d.images.grey ? { imgs: [[d.images.grey, "gris"], [d.images.deskewed, `redressée (${p.angle > 0 ? "+" : ""}${fr(p.angle, 1)}°)`], [d.images.clahe, "contraste (CLAHE)"], [d.images.otsu, "binaire (Otsu)"]] } : { note: "Pas de plaque à préparer." } },
   { short: "Lecture", sub: "OCR", title: "Lecture des caractères", tools: ["CRNN + CTC", "PyTorch", "EasyOCR (alternative)"],
     text: "La lecture standard est un réseau CRNN entraîné pour ce projet sur des plaques tunisiennes : une partie convolutive regarde l'image tranche par tranche, une partie récurrente (BiLSTM) lit les tranches dans les deux sens, et la perte CTC permet d'apprendre sans découper les caractères. Le mot « تونس » est lu directement comme une seule marque.",
-    points: ["entrée : plaque grise de 32 × 128 pixels", "décodage : le caractère le plus probable par tranche, sans répétitions ni vides", "lecture alternative : EasyOCR, un lecteur général, gardé pour comparer"],
-    live: (d, p) => p && d.images.ocr_input ? { imgs: [[d.images.ocr_input, "image lue"]], kv: [["texte lu", p.raw || "∅"], ["fiabilité", pct(p.conf) + " %"], ["méthode", d.ocr === "crnn" ? "standard (CRNN)" : "alternative (EasyOCR)"]] } : { note: "Pas de lecture." } },
+    points: ["entrée : plaque grise de 32 × 128 pixels", "décodage : le caractère le plus probable par tranche, sans répétitions ni vides", "lecture alternative : EasyOCR, un lecteur général, gardé pour comparer", "lecture cloud : Azure AI Vision (Microsoft), en option, pour comparer"],
+    live: (d, p) => p && d.images.ocr_input ? { imgs: [[d.images.ocr_input, "image lue"]], kv: [["texte lu", p.raw || "∅"], ["fiabilité", pct(p.conf) + " %"], ["méthode", { crnn: "standard (CRNN)", easyocr: "alternative (EasyOCR)", azure: "cloud (Azure AI Vision)" }[d.ocr] || d.ocr]] } : { note: "Pas de lecture." } },
   { short: "Validation", sub: "règles", title: "Vérification du format tunisien", tools: ["expressions régulières", "Python"],
     text: "Le texte lu est comparé aux formats des plaques tunisiennes. Les lettres qui ressemblent à des chiffres sont corrigées (O → 0, S → 5…). Un texte qui ne respecte aucun format est marqué « incertain » : le système n'invente rien.",
     points: ["série Tunis : 1 à 3 chiffres, تونس, 1 à 4 chiffres", "série NT : 1 à 6 chiffres puis نت", "une erreur de chiffre au bon format ne peut pas être détectée : d'où le contrôle visuel de l'agent"],
@@ -603,7 +603,7 @@ function renderPipeline() {
 const TOOLS = [
   ["Python", "langage de tout le projet"], ["PyTorch", "entraînement et exécution des réseaux"],
   ["Ultralytics YOLO11", "détection des véhicules et des plaques"], ["OpenCV", "amélioration, découpe et préparation des images"],
-  ["CRNN + CTC", "lecture des caractères, entraînée pour ce projet"], ["EasyOCR", "lecture alternative, pour comparer"],
+  ["CRNN + CTC", "lecture des caractères, entraînée pour ce projet"], ["EasyOCR", "lecture alternative, pour comparer"], ["Azure AI Vision", "lecture cloud en option, pour comparer"],
   ["FastAPI", "serveur : reçoit la photo et renvoie le résultat"], ["Tailwind CSS", "mise en forme de cette interface"],
 ];
 $("tools").innerHTML = TOOLS.map(([n, r]) => `<div class="tool"><b>${n}</b><p>${r}</p></div>`).join("");

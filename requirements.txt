@@ -8,3 +8,7 @@ pandas
 fastapi
 uvicorn
 python-multipart
+
+# Optionnel : lecteur Azure AI Vision (comparaison), clés dans .env
+azure-ai-vision-imageanalysis
+python-dotenv

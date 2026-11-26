@@ -91,8 +91,15 @@ def status():
 def analyze(file: UploadFile = File(...), ocr: str = Form("crnn"), enhance: bool = Form(False),
             conf_vehicle: float = Form(0.4), conf_plate: float = Form(0.25)):
     """Analyse une photo : véhicules, plaques, lecture, règles. Renvoie tout ce que la page affiche."""
-    if ocr not in ("crnn", "easyocr"):
-        raise HTTPException(400, "ocr doit valoir 'crnn' ou 'easyocr'")
+    if ocr not in ("crnn", "easyocr", "azure"):
+        raise HTTPException(400, "ocr doit valoir 'crnn', 'easyocr' ou 'azure'")
+    if ocr == "azure":
+        try:
+            anpr.load_azure()
+        except ImportError:
+            raise HTTPException(503, "lecture Azure : installer azure-ai-vision-imageanalysis et python-dotenv")
+        except RuntimeError as e:
+            raise HTTPException(503, f"lecture Azure : {e}")
     if video_running():
         raise HTTPException(409, "une vidéo est en cours d'analyse : réessayer quand elle sera terminée")
     img = cv2.imdecode(np.frombuffer(file.file.read(), np.uint8), cv2.IMREAD_COLOR)
@@ -113,8 +120,14 @@ def analyze(file: UploadFile = File(...), ocr: str = Form("crnn"), enhance: bool
         if ocr == "easyocr":
             load_easyocr()
         start = time.time()
-        scene, vehicles, results = anpr.run_image(img, ocr=ocr, enhance=enhance,
-                                                  conf_vehicle=conf_vehicle, conf_plate=conf_plate)
+        try:
+            scene, vehicles, results = anpr.run_image(img, ocr=ocr, enhance=enhance,
+                                                      conf_vehicle=conf_vehicle, conf_plate=conf_plate)
+        except Exception as e:
+            if ocr != "azure":
+                raise
+            # clé refusée, quota dépassé, pas d'Internet... : message clair au lieu d'une erreur 500
+            raise HTTPException(502, f"lecture Azure impossible : {getattr(e, 'message', None) or e}")
         seconds = time.time() - start
     main = anpr.main_plate(results)
 

@@ -11,7 +11,7 @@ par le notebook anpr-evaluation et par l'application.
 
 Étapes : 1. amélioration de l'image (option), 2. véhicules (YOLO11s),
 3. plaque (YOLO11n entraîné), 4. prétraitement de la plaque,
-5. lecture (EasyOCR ou CRNN), 6. règles du format tunisien.
+5. lecture (EasyOCR, CRNN ou Azure AI Vision), 6. règles du format tunisien.
 """
 import re
 import xml.etree.ElementTree as ET
@@ -22,7 +22,7 @@ import torch
 import torch.nn as nn
 
 # Modèles chargés une seule fois par load_models()
-MODELS = {"vehicle": None, "plate": None, "easyocr": None, "crnn": None, "crnn_info": None}
+MODELS = {"vehicle": None, "plate": None, "easyocr": None, "crnn": None, "crnn_info": None, "azure": None}
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -302,6 +302,55 @@ def read_easyocr(plate):
     return f"{left}T{right}", conf
 
 
+
+# ------------------------------------------------------------------ étape 5c : Azure AI Vision (comparaison)
+AZURE_ORDER = ["grey"]                 # un seul appel par plaque : le quota gratuit est de 5 000 par mois
+AZURE_MIN_SIDE = 50                    # Azure refuse les images de moins de 50 pixels
+AZURE_PAUSE = 3.1                      # niveau gratuit F0 : 20 appels par minute au plus
+
+
+def load_azure():
+    """Client Azure AI Vision ; l'endpoint et la clé sont lus dans le fichier .env."""
+    if MODELS["azure"] is None:
+        import os
+        from dotenv import load_dotenv
+        from azure.ai.vision.imageanalysis import ImageAnalysisClient
+        from azure.core.credentials import AzureKeyCredential
+        load_dotenv()
+        endpoint, key = os.environ.get("AZURE_VISION_ENDPOINT"), os.environ.get("AZURE_VISION_KEY")
+        if not endpoint or not key:
+            raise RuntimeError("AZURE_VISION_ENDPOINT et AZURE_VISION_KEY manquent dans le fichier .env")
+        MODELS["azure"] = ImageAnalysisClient(endpoint, AzureKeyCredential(key))
+    return MODELS["azure"]
+
+
+def read_azure(plate):
+    """OCR Azure AI Vision (Read) sur une plaque ; même sortie que read_easyocr : (texte, confiance).
+    Les groupes de chiffres sont lus de gauche à droite ; le mot تونس est remplacé par T."""
+    import time
+    from azure.ai.vision.imageanalysis.models import VisualFeatures
+    client = load_azure()
+    h, w = plate.shape[:2]
+    scale = max(1.0, 2 * AZURE_MIN_SIDE / h)
+    big = cv2.resize(plate, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_CUBIC)
+    big = cv2.copyMakeBorder(big, 20, 20, 20, 20, cv2.BORDER_REPLICATE)
+    jpg = cv2.imencode(".jpg", big)[1].tobytes()
+    wait = AZURE_PAUSE - (time.time() - MODELS.get("azure_last", 0))
+    if wait > 0:                       # attend seulement si l'appel précédent est trop récent
+        time.sleep(wait)
+    MODELS["azure_last"] = time.time()
+    res = client.analyze(image_data=jpg, visual_features=[VisualFeatures.READ])
+    words = [wd for b in (res.read.blocks if res.read else []) for l in b.lines for wd in l.words]
+    groups = [("".join(ch for ch in wd.text if ch.isdigit()), wd) for wd in words]
+    groups = [(d, wd) for d, wd in groups if d]
+    if not groups:
+        return "", 0.0
+    groups.sort(key=lambda g: min(pt.x for pt in g[1].bounding_polygon))
+    conf = float(np.mean([wd.confidence for _, wd in groups]))
+    if len(groups) == 1:
+        return groups[0][0], conf
+    return f"{groups[0][0]}T{groups[-1][0]}", conf
+
 # ------------------------------------------------------------------ étape 5b : CRNN
 CRNN_ALPHABET = "0123456789T"
 CRNN_BLANK = 0
@@ -422,14 +471,15 @@ def read_plate(img, box, ocr="crnn", variants=None, margin=MARGIN):
     """Étapes 4 à 6 sur une plaque : essaie les entrées de variants (et les deux sens de rotation
     pour une découpe verticale), garde la lecture valide la plus sûre."""
     if variants is None:
-        variants = OCR_ORDER if ocr == "easyocr" else CRNN_ORDER
+        variants = {"easyocr": OCR_ORDER, "azure": AZURE_ORDER}.get(ocr, CRNN_ORDER)
     x1, y1, x2, y2 = box
     directions = [True, False] if (y2 - y1) > (x2 - x1) else [True]
     best = None
     for clockwise in directions:
         s = preprocess_steps(img, box, clockwise, margin)
         for variant in variants:
-            raw, conf = read_easyocr(s[variant]) if ocr == "easyocr" else read_crnn(s[variant])
+            reader = {"easyocr": read_easyocr, "azure": read_azure}.get(ocr, read_crnn)
+            raw, conf = reader(s[variant])
             text, valid, kind = validate(raw)
             cand = {"steps": s, "input": variant, "raw": raw, "text": text,
                     "valid": valid, "type": kind, "conf": conf}
@@ -447,8 +497,10 @@ def best_reading(img, box, ocr="easyocr"):
 
 def run_image(img, ocr="crnn", enhance=False, conf_vehicle=0.4, conf_plate=0.25):
     """Pipeline complet sur une photo BGR : (scène, véhicules, une lecture par plaque)."""
-    if ocr not in ("easyocr", "crnn"):
-        raise ValueError("ocr doit valoir 'easyocr' ou 'crnn'")
+    if ocr not in ("easyocr", "crnn", "azure"):
+        raise ValueError("ocr doit valoir 'easyocr', 'crnn' ou 'azure'")
+    if ocr == "azure":
+        load_azure()
     if MODELS[ocr] is None:
         raise ValueError(f"modèle {ocr} non chargé : appeler load_models()")
     scene = enhance_scene(img) if enhance else img

@@ -1,17 +1,24 @@
 <h1><img src="web/static/logo.svg" alt="" width="40" align="absmiddle">&nbsp;LAPI Tunisie</h1>
 
-**LAPI** (*Lecture Automatique des Plaques d'Immatriculation*, known in English as ANPR) for Tunisian license plates. The system finds the vehicles in a photo or a video, locates their plates, straightens them, reads the characters with a CRNN trained for this project, and checks each reading against the Tunisian plate format. In a video, each vehicle is tracked from frame to frame and its plate is chosen by a vote over several readings.
+**LAPI** (*Lecture Automatique des Plaques d'Immatriculation*, or ANPR in English) reads Tunisian license plates in photos and videos. It finds each vehicle and its plate, then reads the plate with a CRNN trained for this project.
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-CRNN-EE4C2C?logo=pytorch&logoColor=white)
 ![Ultralytics YOLO11](https://img.shields.io/badge/Ultralytics-YOLO11%20%2B%20ByteTrack-111F68)
 ![OpenCV](https://img.shields.io/badge/OpenCV-preprocessing-5C3EE8?logo=opencv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white)
+![Azure AI Vision](https://img.shields.io/badge/Azure%20AI%20Vision-OCR%20comparison-0078D4?logo=microsoftazure&logoColor=white)
 
 <p align="center">
   <img src="figures/video/demo.gif" alt="Video mode: each vehicle is tracked, and its plate appears once enough readings agree" width="640">
 </p>
-<p align="center"><em>Video mode on a street in El Menzah (Tunis). Green: plate accepted after the vote (votes / valid readings). Orange "?": not enough readings yet.</em></p>
+<p align="center"><em>Video mode on a street in El Menzah (Tunis).</em><br>
+  <img src="figures/video/legend-green.svg" width="12" height="12" alt="green"> <b>Green</b>: plate accepted (votes / readings)
+  &nbsp;&nbsp;&nbsp;
+  <img src="figures/video/legend-orange.svg" width="12" height="12" alt="orange"> <b>Orange "?"</b>: not enough readings
+  &nbsp;&nbsp;&nbsp;
+  <img src="figures/video/legend-yellow.svg" width="12" height="12" alt="yellow"> <b>Yellow</b>: plate box
+</p>
 
 ## Contents
 
@@ -26,7 +33,6 @@
 9. [Repository structure](#repository-structure)
 10. [Limitations](#limitations)
 11. [Future work](#future-work)
-12. [Credits](#credits)
 
 ---
 
@@ -34,7 +40,7 @@
 
 ![System architecture](figures/architecture/architecture.svg)
 
-The same module, [`anpr.py`](anpr.py), is used everywhere: by the evaluation notebook, by the web application and by the command line. The photo mode runs the six steps once. The video mode samples the frames, runs the same steps on each vehicle, tracks the vehicles from frame to frame, and decides each plate by a vote.
+A photo goes through four stages: detection, normalization, recognition and validation. In a video, the same stages run on each tracked vehicle, and a vote chooses its plate. All of it is in one module, [`anpr.py`](anpr.py), used by the web app, the command line and the evaluation notebook.
 
 ---
 
@@ -46,7 +52,7 @@ The same module, [`anpr.py`](anpr.py), is used everywhere: by the evaluation not
 | Zindi *AI Hack Tunisia 2* | 900 annotated photos and 900 plate crops with their text | plate detector, CRNN |
 | COCO | 80 classes, including vehicles | vehicle detector (pre-trained) |
 | [`labels/test_labels.csv`](labels/test_labels.csv) | text of the 50 test photos, typed by hand | evaluation of the full system |
-| YouTube, channel [ONLY RAW POV](https://www.youtube.com/channel/UClydLbAEvjeXdDsNNPljN_w) | three clips of driving in Tunis (see [Video](#video)) | test of the video mode |
+| YouTube, channel [ONLY RAW POV](https://www.youtube.com/channel/UClydLbAEvjeXdDsNNPljN_w) | three clips of driving in Tunis | test of the video mode |
 
 The data stays on Kaggle, Zindi and YouTube; it is not in this repository. Two-line plates were left out of the CRNN training, because the CRNN reads a single line of text.
 
@@ -60,68 +66,75 @@ The data stays on Kaggle, Zindi and YouTube; it is not in this repository. Two-l
 | 2. Vehicle detection | YOLO11s pre-trained on COCO (car, motorcycle, bus, truck) | `detect_vehicles` |
 | 3. Plate detection | YOLO11n trained on 1,404 Tunisian images; searched inside each vehicle, then in the whole image if nothing is found | `find_plates` |
 | 4. Preprocessing | crop with a margin, 90° rotation if needed, deskew (Canny + Hough), CLAHE, Otsu thresholding | `preprocess_steps` |
-| 5. Character reading | CRNN (CNN + BiLSTM) trained with the CTC loss; EasyOCR as the baseline | `read_crnn`, `read_easyocr` |
+| 5. Character reading | CRNN (CNN + BiLSTM) trained with the CTC loss; EasyOCR as the baseline; Azure AI Vision (cloud) for comparison | `read_crnn`, `read_easyocr`, `read_azure` |
 | 6. Validation | regular expressions for the Tunisian formats; a reading outside the format is marked uncertain | `validate` |
 
 **Why two detectors?** Searching for the plate inside each vehicle links every plate to its vehicle and lets the system pick the main plate of the photo. It does not reduce the number of false boxes; its value is the vehicle-plate association, which the video mode also relies on.
-
-![Example of the full pipeline on one photo](figures/pipeline/pipeline_example.png)
 
 ---
 
 ## Video mode
 
-A video is a sequence of photos, but running the photo pipeline on each frame is not enough: the same car would produce dozens of separate results, and a single bad frame could give a wrong plate. The video mode ([`run_video`](anpr.py)) adds three things around the unchanged photo pipeline.
-
-| Stage | What it does | Setting |
-|---|---|---|
-| **Frame sampling** | only one frame in N is analysed; the plate does not change between two close frames | `VIDEO_STRIDE = 3` |
-| **Tracking** | YOLO11s with ByteTrack (`model.track`) gives each vehicle an ID that stays the same from frame to frame | ByteTrack, Ultralytics default settings |
-| **Reading** | steps 3 to 6 on each tracked vehicle; vehicles are detected on the frame reduced to 1,280 pixels, plates are read on the full-resolution frame | plates smaller than 12 pixels are not read |
-| **Vote** | for each vehicle, the valid reading with the highest sum of CRNN confidences wins | |
-| **Acceptance** | the plate is displayed only if it has at least 3 identical readings with a mean confidence of at least 0.9; otherwise the vehicle shows "?" | `MIN_VOTES = 3`, `MIN_VOTE_CONF = 0.9` |
-| **Early stop** | once a plate has 20 votes and at least 80% of the valid readings, it is no longer read, only tracked | `STOP_VOTES = 20`, `STOP_SHARE = 0.8` |
-
-Each vehicle ends with one of three statuses:
-
-| Status (in the CSV) | Meaning |
-|---|---|
-| `acceptée` (accepted) | the plate passed the acceptance rule and is displayed |
-| `incertaine` (uncertain) | some readings have a valid format, but not enough; the best one is given in the `candidate` column |
-| `illisible` (unreadable) | no reading in a valid format: the plate was too small, blurred or hidden |
-
-**Output.** An annotated video (vehicle boxes, IDs, voted plates) and a CSV with one row per vehicle: `id`, `type`, `status`, `plate`, `label`, `candidate`, `votes`, `valid_readings`, `readings`, `conf`, `single_frame`, `single_frame_valid`, `first_s`, `last_s`, `frames`. The `single_frame` column keeps the reading made on the frame where the plate is largest, to compare the vote with a single reading.
+> **Note.** The same pipeline also works on videos ([`run_video`](anpr.py)): each vehicle is tracked with ByteTrack and its plate is chosen by a vote over several readings. From the command line: `python anpr.py path/to/clip.mp4 --stride 3`, which writes an annotated video and a CSV with one row per vehicle.
 
 ---
 
 ## Models
 
-| Model | Role | What it is | Trained by us? |
-|---|---|---|---|
-| **YOLO11s** | find the vehicles | an object detector: in one pass over the image, it predicts boxes and classes | no, COCO weights used as they are |
-| **YOLO11n** | find the plate in each vehicle | the smallest version of the same detector, with a single class: *plate* | yes, fine-tuned on Tunisian plates |
-| **CRNN** | read the characters | a CNN that extracts visual features, then a BiLSTM that reads them from left to right as a sequence | yes, trained from scratch |
-| **ByteTrack** | follow each vehicle in a video | not a neural network: it links the boxes of two frames by their position and overlap | no learning needed |
-| **EasyOCR** | baseline reader, for comparison | a general-purpose OCR, not specific to plates | no |
+**Main pipeline**
+
+- **YOLO11s** finds the vehicles. *Used as it is.*<br>
+  An object detector: in one pass over the image, it predicts boxes and classes. COCO weights, no extra training.
+- **YOLO11n** finds the plate inside each vehicle. *Trained for this project.*<br>
+  The smallest version of the same detector, fine-tuned on Tunisian plates with a single class: *plate*.
+- **CRNN** reads the characters. *Trained for this project.*<br>
+  A CNN that extracts visual features, then a BiLSTM that reads them as a sequence. Trained from scratch.
+- **ByteTrack** follows each vehicle in a video. *Used as it is.*<br>
+  Not a neural network: it links the boxes of two frames by their position and overlap.
+
+**Comparison only**
+
+- **EasyOCR**: a general-purpose OCR, not specific to plates, used as the baseline.
+- **Azure AI Vision**: Microsoft's commercial OCR (Read), called through an API. Optional; the plate image is sent to Microsoft.
 
 ### Plate detector: YOLO11n
 
-A light model (5.5 MB) fine-tuned from the COCO weights on 1,404 images (504 from Kaggle and 900 from Zindi). It reaches an mAP50 of 0.995 on the 142 test images.
+YOLO (*You Only Look Once*) predicts boxes and a confidence score for each one in a single pass over the image. We start from YOLO11n (2.6 million parameters, 5.5 MB), already trained on COCO, and **fine-tune** it: training continues on our images so that it learns one new class, *plate*.
+
+**Data**
+- **Training:** 1,404 images (504 Kaggle + 900 Zindi), with the plate box drawn by hand.
+- **Validation / test:** 56 / 142 Kaggle images. Validation picks the best epoch; the test set is used only once, at the end.
+- **Cleaning:** 7 duplicate photos removed by comparing file hashes (MD5), so no photo is in two sets.
+
+**Training**
+- **Image size:** 640 × 640 pixels; every image is resized to this before entering the network.
+- **Epochs:** up to 60, with *early stopping*: training stops when validation has not improved for 15 epochs.
+- **Batch size:** 16 images per weight update.
 
 Notebook: [`02-anpr-plate-detector-training`](notebooks/02-anpr-plate-detector-training.ipynb).
 
 ### Character reader: CRNN
 
-The CRNN reads the whole plate at once, without cutting it into separate characters. The CTC loss lets it learn from the plate text alone, without knowing where each character is in the image.
+A **CRNN** (*Convolutional Recurrent Neural Network*) reads the whole plate at once, like a line of text, without cutting it into separate characters. It was trained from scratch with PyTorch.
 
-| Element | Choice |
-|---|---|
-| Input | grayscale plate, 32 × 128 pixels, values in [-1, 1] |
-| Convolutional part | 7 convolutions with batch normalization |
-| Sequential part | 2 BiLSTM layers of 128 units |
-| Output | 12 classes: the CTC blank, the digits 0 to 9, and `T` (for تونس) |
-| Training | CTC loss, greedy decoding |
-| Best model | epoch 91: 94.7% of the 94 validation plates fully correct, CER of 0.009 |
+**How it reads a plate**
+
+1. **CNN.** Seven convolution layers (each with batch normalization and ReLU) turn the 32 × 128 grey image into 31 columns of 256 numbers. Each column describes one vertical slice of the plate.
+2. **BiLSTM.** Two bidirectional LSTM layers (128 units each way) read the 31 columns from left to right and from right to left, so each column also "knows" its neighbours. This helps to tell similar digits apart.
+3. **CTC.** For each column, the network scores 12 classes: a *blank*, the digits 0 to 9, and `T` for تونس. *Greedy decoding* keeps the best class per column, merges repeats and removes blanks: `--11-0-66-T-5-6-9-0` becomes `106T5690`.
+
+The **CTC loss** (*Connectionist Temporal Classification*) lets the network learn from the plate text alone (`106T5690`), without anyone marking where each character is in the image.
+
+**Data**
+- **Crops:** 886 one-line plate crops from Zindi, each with its text (two-line plates removed).
+- **Split:** 792 train / 94 validation, **by plate number**: the same plate is never in both sets, so validation measures reading of unseen plates.
+
+**Training**
+- **Input:** grey, 32 × 128 pixels, values in [-1, 1]; a small fixed size keeps the model fast.
+- **Size:** 2.2 million parameters (8.8 MB), small enough to run on a CPU.
+- **Optimizer:** Adam, learning rate 0.001, halved when validation stops improving.
+- **Data augmentation:** after 10 epochs, 70% of the images get random changes (margin, rotation ±5°, perspective, brightness, blur, noise), so the model sees more varied plates than the 792 real ones.
+- **Epochs:** up to 200, with early stopping after 30 epochs without progress; the best epoch is kept.
 
 ![CRNN training curves](figures/crnn-ocr/training_curves.png)
 
@@ -131,18 +144,22 @@ Notebook: [`03-anpr-crnn-ocr-training`](notebooks/03-anpr-crnn-ocr-training.ipyn
 
 ## Evaluation
 
-The photo pipeline is evaluated on the 50 hand-labeled test photos with two metrics: the share of plates read fully correctly (*exact match*) and the character error rate (CER: the Levenshtein distance divided by the length of the true text). Every table below comes from a CSV file in [`evaluation/`](evaluation/), produced by the [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb) notebook.
+The photo pipeline is evaluated on the 50 hand-labeled test photos with two metrics: the share of plates read fully correctly (*exact match*) and the character error rate (CER: the Levenshtein distance divided by the length of the true text). Every table below comes from a CSV file in [`evaluation/`](evaluation/), produced by the [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb) notebook, except the Azure results, produced locally by [`evaluate_azure.py`](evaluation/azure/evaluate_azure.py) with the same method (the CRNN, run again with this script, gives the same 88% and 0.025 as in the notebook).
 
 ### Summary
 
 **Full system on photos.** Measured on the 50 test photos, never seen during training.
 
-| | EasyOCR (baseline) | **Trained CRNN** |
-|---|---|---|
-| Plates read fully correctly | 50% | **88%** |
-| Character error rate (CER) | 0.242 | **0.025** |
-| Readings in a valid Tunisian format | 56% | **100%** |
-| Time per photo (Kaggle T4 GPU) | 0.09 s | **0.05 s** |
+| | EasyOCR (baseline) | Azure AI Vision (cloud) | **Trained CRNN** |
+|---|---|---|---|
+| Plates read fully correctly | 50% | 84% | **88%** |
+| Character error rate (CER) | 0.242 | 0.045 | **0.025** |
+| Readings in a valid Tunisian format | 56% | 88% | **100%** |
+| Wrong readings with a valid format | 6% | **4%** | 12% |
+| Time per photo | 0.09 s | 0.56 s | **0.05 s** |
+| Works offline | yes | no | **yes** |
+
+Times: EasyOCR and CRNN on a Kaggle T4 GPU; Azure from a laptop (RTX 4060 for the detection) to the East US region, mostly network time, without the pause imposed by the free tier (20 calls per minute).
 
 **Plate detector.** Measured on 142 test images.
 
@@ -150,9 +167,7 @@ The photo pipeline is evaluated on the 50 hand-labeled test photos with two metr
 |---|---|---|---|---|
 | YOLO11n | 0.990 | 0.993 | 0.995 | 0.732 |
 
-**Video mode.** On a 41-second clip of city traffic in 1080p at 60 frames per second, analysing one frame in three, the system reads 20 plates in 42 seconds on a laptop GPU (RTX 4060), which is close to real time (details in [Video](#video) below).
-
-In short: detection is no longer the problem (the right plate is found on all 50 test photos), a CRNN trained on Tunisian plates reads far better than a general-purpose OCR, and in a video the vote replaces a single reading by the agreement of several.
+In short: detection is no longer the problem (the right plate is found on all 50 test photos), and a small CRNN trained on Tunisian plates reads far better than a general-purpose OCR and slightly better than a commercial cloud OCR, ten times faster and offline.
 
 ### Readers and image enhancement
 
@@ -162,8 +177,11 @@ In short: detection is no longer the problem (the right plate is found on all 50
 | EasyOCR | yes | 42% | 0.247 | 1.25 s |
 | **CRNN** | **no** | **88%** | **0.025** | **0.05 s** |
 | CRNN | yes | 88% | 0.044 | 1.19 s |
+| Azure AI Vision | no | 84% | 0.045 | 0.56 s |
 
 - **The CRNN clearly beats EasyOCR.** On the 94 validation plate crops, the gap is even larger: 94.7% against 33%.
+- **Azure AI Vision comes close to the CRNN** (84% against 88%), but it does not know the plate format: in 5 of its 8 errors it reads the Arabic word تونس as digits and merges it with the numbers (`158897260` for 158 تونس 7260). Its other errors are missing or extra digits.
+- **The two readers fail on different plates.** Azure reads correctly 4 of the 6 plates that the CRNN gets wrong (3 of them tilted by 11° to 20°), and at least one of the two readers is right on 48 of the 50 photos. Both fail on 2 photos. Per-photo results: [`predictions_test50.csv`](evaluation/azure/predictions_test50.csv).
 - **Image enhancement brings no gain** on these daytime photos and is about 25 times slower. It stays available for dark photos (setting "Photo difficile" in the web app), but it is off by default.
 
 Effect of the enhancement on a dark, a normal and a bright photo, with their histograms:
@@ -191,36 +209,17 @@ The right plate is found on all 50 photos, so every error comes from the reading
 
 ![The six CRNN failures](figures/evaluation/failure_cases.png)
 
-### Video
-
-Three clips filmed from a car in Tunis, in 1080p at 60 frames per second, analysed with one frame in three on a laptop RTX 4060:
-
-| Clip | Duration | Analysed frames | Time | Speed | Track IDs | Accepted | Uncertain | Unreadable |
-|---|---|---|---|---|---|---|---|---|
-| City street, El Menzah ([source](https://www.youtube.com/watch?v=_8f8BOJI-SA), 1:08 to 1:49) | 41 s | 820 | 42 s | 19.5 frames/s | 65 | 20 | 22 | 23 |
-| Dense traffic, El Ghazela ([source](https://www.youtube.com/watch?v=X1AKTYbpMTE), 0:55 to 3:00) | 125 s | 2,498 | 196 s | 12.8 frames/s | 453 | 97 | 119 | 237 |
-| Fast road ([source](https://www.youtube.com/watch?v=2nmslFFIvYc), 19:55 to 20:55) | 60 s | 1,199 | 79 s | 15.2 frames/s | 243 | 11 | 21 | 211 |
-
-- **Speed:** close to real time on the first clip; slower when many vehicles are in view.
-- **Vote:** for 47% of the accepted plates, the vote gives a different plate than a single frame would.
-- **Distance:** far plates stay unreadable, so the fast road gives only 11 plates.
-- **Tracking:** some vehicles get two IDs, so there are more IDs than real vehicles.
-- **Accuracy:** not measured yet, because the clips have no hand-labeled plates.
-
 ---
 
 ## Web application
 
-The application ([`web/`](web/)) is built with FastAPI, HTML, CSS and JavaScript (Tailwind). It runs on a PC with or without a GPU, sends no data outside, and works offline once installed. Its interface is in French.
+After the [installation](#installation), start the server from the project folder:
 
-| Tab | Role |
-|---|---|
-| **Contrôle** (check), mode **Photo** | drop a photo, see the plate read, its status and the check record; correct, copy or print the result |
-| **Contrôle** (check), mode **Vidéo** | drop a video (up to 5 minutes), follow the progress, watch the annotated video and browse the table of vehicles; click a time to jump to a vehicle |
-| **Registre** (register) | history of the checks stored in the browser, in two parts: photos and videos, each with a search and a CSV export |
-| **Fonctionnement** (how it works) | the pipeline step by step, with the intermediate images of the last photo analysed |
+```bash
+uvicorn web.server:app --port 8000
+```
 
-The **Réglages** (settings) panel sets the photo conditions (enhancement for difficult photos), the detection sensitivity, the reader (CRNN or EasyOCR) and the animations. A light and a dark theme are available.
+Then open [http://localhost:8000](http://localhost:8000) in a browser. Stop the server with `Ctrl + C`.
 
 <table>
   <tr>
@@ -271,32 +270,9 @@ python -c "import torch, anpr; print(torch.__version__, anpr.DEVICE, torch.cuda.
 
 If the GPU download stops with a timeout (the CUDA packages are large), run the same command again with a longer timeout: `UV_HTTP_TIMEOUT=900 uv pip install ...`. Packages already downloaded are kept in the cache.
 
-### Run the web application
+### Optional: the Azure reader
 
-```bash
-uvicorn web.server:app --port 8000
-```
-
-Then open [http://localhost:8000](http://localhost:8000). Each page has a direct link: `/#photo`, `/#video`, `/#registre`, `/#registre-videos` and `/#fonctionnement`. Stop the server with `Ctrl + C`.
-
-### Process a video from the command line
-
-```bash
-python anpr.py path/to/clip.mp4 --stride 3
-```
-
-This writes `clip_annote.mp4` (the annotated video) and `clip.csv` (one row per vehicle) next to the video; `--out <folder>` writes them elsewhere. A lower `--stride` analyses more frames: it is slower but misses fewer fast vehicles.
-
-To get a test clip from YouTube, [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/) can download only one segment:
-
-```bash
-uv pip install yt-dlp          # ffmpeg: sudo apt install ffmpeg
-yt-dlp --no-playlist -f "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]" \
-  --merge-output-format mp4 --download-sections "*00:01:08-00:01:49" --force-keyframes-at-cuts \
-  -o "data/videos/clip.mp4" "https://www.youtube.com/watch?v=_8f8BOJI-SA"
-```
-
-The `data/` folder is ignored by git.
+The Azure AI Vision reader (`ocr="azure"`, and "Cloud (Azure)" in the web app settings, photos only) needs an Azure *Computer Vision* resource; the free F0 tier gives 5,000 calls per month. Copy [`.env.example`](.env.example) to `.env` and fill in the endpoint and key shown in the Azure portal under *Keys and Endpoint*. The `.env` file is ignored by git.
 
 ### Use the module in Python
 
@@ -343,14 +319,16 @@ LAPI-Tunisie/
 ├── evaluation/
 │   ├── crnn-ocr/           CRNN training history and predictions
 │   ├── pipeline/           comparison with and without enhancement
-│   └── final/              reader comparison, ablations, failures
+│   ├── final/              reader comparison, ablations, failures
+│   └── azure/              Azure AI Vision against the CRNN on the 50 photos (script and results)
 ├── figures/
-│   ├── architecture/       system architecture diagram (SVG)
+│   ├── architecture/       architecture diagram: SVG for GitHub, PNG for the report, and its generator script
 │   ├── app/                screenshots of the web application
 │   ├── video/              animated demo of the video mode
 │   └── ...                 notebook figures, sorted by step
 ├── labels/                 text of the 50 hand-labeled test photos
 ├── docs/                   pipeline steps 1 to 3 explained
+├── .env.example            Azure endpoint and key to fill in (optional), copied to .env
 ├── data/                   not versioned: local video clips and results of the web application
 └── requirements.txt
 ```
@@ -374,20 +352,15 @@ LAPI-Tunisie/
 | **Video evaluation** | label the true plates of the test clips, then measure the share of correct plates with the vote and with a single frame |
 | **Tracking** | merge two IDs that carry the same plate, and ignore parked vehicles |
 | **Tilted plates** | a more robust deskew, or CRNN training with rotations; tilt is the cause of 5 failures out of 6 |
+| **Combined readers** | when the CRNN and Azure disagree, mark the plate uncertain; one of the two is right on 48 of the 50 photos |
 | **Crop margin** | adopt the 2% to 5% margin, which reaches 94% exact match in the ablation, after a check on more photos |
 | **Other formats** | two-line plates, NT plates and rental plates |
 | **Hard conditions** | night photos, rain and moving vehicles, to measure the real value of image enhancement |
 
 ---
 
-## Credits
-
-- Plate detection data: [Tunisian Licensed Plates](https://www.kaggle.com/datasets/achrafkhazri/labeled-licence-plates-dataset) (Kaggle) and Zindi *AI Hack Tunisia 2*.
-- Test videos: [ONLY RAW POV](https://www.youtube.com/channel/UClydLbAEvjeXdDsNNPljN_w) on YouTube: *El Menzah to L'Aouina, Tunis Driving Tour in 4K UHD POV*; *El Ghazela Traffic to Centre Urbain Nord, Tunis POV Drive 4K*; *A Summer Drive Through Tunis, Rades, Lake & Ariana POV, 4K60 HDR*. The clips are used for testing only and are not redistributed.
-- Libraries: [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics) and ByteTrack, [PyTorch](https://pytorch.org/), [OpenCV](https://opencv.org/), [EasyOCR](https://github.com/JaidedAI/EasyOCR), [FastAPI](https://fastapi.tiangolo.com/), [Tailwind CSS](https://tailwindcss.com/), [IBM Plex](https://github.com/IBM/plex) fonts.
-
 ## Authors
 
-**Mohamed Ali Djemal** and **Ahmed Chakcha**
+**Mohamed Ali Djemal** and **Ahmed Chakcha**, final-year Data Engineering students
 
 Course: Computer Vision · Faculty of Sciences of Sfax
