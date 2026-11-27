@@ -246,29 +246,57 @@ The images in these screenshots come from the first test clip ([source](https://
 
 The trained models are already in [`models/`](models/). The vehicle model (`yolo11s.pt`, 19 MB) is downloaded automatically into `models/` the first time the models are loaded.
 
-### Installation
+### Installation (uv)
+
+The project uses [uv](https://docs.astral.sh/uv/) and `pyproject.toml`. Dependencies are split into install profiles so the web app does not install Jupyter, and training does not install FastAPI:
+
+| Command | Installs |
+|---|---|
+| `uv sync` | inference only: OpenCV, PyTorch, Ultralytics, pandas |
+| `uv sync --extra app` | inference + FastAPI server + EasyOCR |
+| `uv sync --extra training` | inference + matplotlib, Jupyter, EasyOCR |
+| `uv sync --extra all` | everything, including the optional Azure reader |
 
 ```bash
 git clone https://github.com/Chaksterr/LAPI-Tunisie.git
 cd LAPI-Tunisie
 
-uv venv --python 3.12
+# choose one
+uv sync                    # inference / CLI
+uv sync --extra app        # web application
+uv sync --extra training   # notebooks and training
+
+# optional: activate the environment created by uv
 source .venv/bin/activate
-
-# PyTorch: choose ONE of the two lines
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu      # CPU only
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130    # NVIDIA GPU (CUDA 13)
-
-uv pip install -r requirements.txt
 ```
+
+Run commands through uv, without activating the environment. Repeat the extra on `uv run`, so uv installs it if the environment was synced for another profile:
+
+```bash
+uv run --extra app uvicorn web.server:app --port 8000
+uv run python anpr.py data/videos/extrait.mp4 --stride 3
+```
+
+For the notebooks: `uv run --extra training jupyter lab`. For the app with Azure: `uv run --extra app --extra azure uvicorn web.server:app --port 8000`.
 
 Check the installation; the last value is `True` when the GPU is used:
 
 ```bash
-python -c "import torch, anpr; print(torch.__version__, anpr.DEVICE, torch.cuda.is_available())"
+uv run python -c "import torch, anpr; print(torch.__version__, anpr.DEVICE, torch.cuda.is_available())"
 ```
 
+PyTorch is resolved from PyPI by default. For a CPU-only or specific CUDA build, install PyTorch with uv's PyTorch index after syncing:
+
+```bash
+uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu      # CPU only
+uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130    # NVIDIA GPU (CUDA 13)
+```
+
+After replacing PyTorch manually, use `uv run --no-sync ...` (or activate `.venv`) so uv does not restore the PyPI build.
+
 If the GPU download stops with a timeout (the CUDA packages are large), run the same command again with a longer timeout: `UV_HTTP_TIMEOUT=900 uv pip install ...`. Packages already downloaded are kept in the cache.
+
+**Google Colab.** Colab does not use `pyproject.toml` here; keep using the flat [`requirements.txt`](requirements.txt) with `pip install -r requirements.txt`, or the `%pip install` cells already present in the notebooks.
 
 ### Optional: the Azure reader
 
@@ -295,6 +323,8 @@ print([v["plate"] for v in out["vehicles"] if v["status"] == "acceptée"])
 ### Notebooks
 
 They run on Kaggle (T4 GPU), in the order of their number. On Kaggle, they keep their names without the number (for example `anpr-pipeline`), which is how they refer to each other. Their results are already saved in [`evaluation/`](evaluation/) and [`figures/`](figures/), so they do not need to be run again to use the project.
+
+To open them locally with the training dependencies: `uv sync --extra training`, then `uv run jupyter lab`.
 
 | Notebook | Content |
 |---|---|
@@ -330,7 +360,10 @@ LAPI-Tunisie/
 ├── docs/                   pipeline steps 1 to 3 explained
 ├── .env.example            Azure endpoint and key to fill in (optional), copied to .env
 ├── data/                   not versioned: local video clips and results of the web application
-└── requirements.txt
+├── pyproject.toml          uv project: base inference deps + app/training/azure extras
+├── uv.lock                 locked dependency versions for local uv installs
+├── .python-version         Python 3.12 for uv
+└── requirements.txt        flat list kept for Google Colab / pip-only environments
 ```
 
 ---

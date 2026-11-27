@@ -1,3 +1,5 @@
+# Flat requirements for Google Colab / pip-only environments.
+# Local development uses pyproject.toml + uv (see README).
 ultralytics
 lap
 easyocr

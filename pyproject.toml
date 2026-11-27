@@ -1,0 +1,82 @@
+[project]
+name = "lapi-tunisie"
+version = "0.1.0"
+description = "Lecture automatique des plaques d'immatriculation tunisiennes (ANPR)"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    { name = "Mohamed Ali Djemal" },
+    { name = "Ahmed Chakcha" },
+]
+
+# Base = inference only. App and training dependencies are opt-in extras, so a
+# production install does not pull Jupyter, FastAPI or the Azure SDK
+# (Ultralytics itself already depends on matplotlib).
+dependencies = [
+    "numpy>=1.26",
+    "opencv-python-headless>=4.9",
+    "pandas>=2.0",
+    "torch>=2.4",
+    "torchvision>=0.19",
+    "ultralytics>=8.3",
+    "lap>=0.5",
+]
+
+[project.optional-dependencies]
+# FastAPI web application (also installs EasyOCR because the UI exposes it).
+app = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "easyocr>=1.7",
+]
+
+# Notebooks / model training (Kaggle or local Jupyter).
+training = [
+    "matplotlib>=3.8",
+    "jupyterlab>=4.0",
+    "ipykernel>=6.29",
+    "easyocr>=1.7",
+]
+
+# Optional readers kept out of the default inference install.
+easyocr = [
+    "easyocr>=1.7",
+]
+
+azure = [
+    "azure-ai-vision-imageanalysis>=1.0",
+    "python-dotenv>=1.0",
+]
+
+# Convenience extra for a full local workstation.
+all = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "easyocr>=1.7",
+    "matplotlib>=3.8",
+    "jupyterlab>=4.0",
+    "ipykernel>=6.29",
+    "azure-ai-vision-imageanalysis>=1.0",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+]
+
+[tool.uv]
+# This repository is an application/notebook project, not a distributable
+# library: uv manages the environment but does not build/install the project.
+package = false
+# `uv sync` installs the inference base only. Use `--group dev` for ruff.
+default-groups = []
+# ultralytics and easyocr require `opencv-python`; replace it with the headless
+# build so a server install does not pull GUI libraries or install cv2 twice.
+override-dependencies = ["opencv-python ; sys_platform == 'never'"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
