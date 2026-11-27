@@ -20,6 +20,8 @@ dependencies = [
     "torchvision>=0.19",
     "ultralytics>=8.3",
     "lap>=0.5",
+    # Bundled ffmpeg binary: annotated videos must be H.264 to play in browsers.
+    "imageio-ffmpeg>=0.6",
 ]
 
 [project.optional-dependencies]

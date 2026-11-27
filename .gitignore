@@ -9,11 +9,33 @@ kaggle.json
 
 # Fichiers temporaires
 __pycache__/
+*.py[cod]
 .ipynb_checkpoints/
 runs/
 
 # Environnement Python local
 .venv/
+.uv/
+
+# Caches et artefacts d'outils
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Logs
+*.log
+
+# Notes locales (non publiées)
+notes/
+
+# Fichiers système / éditeurs
+.DS_Store
+Thumbs.db
 
 # Modèle de véhicules : téléchargé automatiquement au premier lancement (18 Mo)
 models/yolo11s.pt

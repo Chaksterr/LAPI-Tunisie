@@ -764,18 +764,34 @@ def run_video(path, out_video=None, out_csv=None, stride=VIDEO_STRIDE, ocr="crnn
 
 
 def _finish_video(tmp_video, out_video):
-    """Réencode en H.264 avec ffmpeg s'il est installé (lisible dans un navigateur),
-    sinon garde la vidéo OpenCV (mp4v, lisible avec VLC)."""
+    """Réencode en H.264 (AVC) pour que la vidéo annotée lise dans un navigateur.
+
+    Cherche d'abord un ffmpeg système, sinon utilise le binaire fourni par
+    imageio-ffmpeg (dépendance de base). Le codec mp4v produit par OpenCV n'est
+    en effet pas supporté par Chrome, Edge, Safari ou Opera.
+    """
     import os
     import shutil
     import subprocess
-    if shutil.which("ffmpeg"):
-        done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp_video, "-c:v", "libx264",
-                               "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out_video)])
-        if done.returncode == 0:
-            os.remove(tmp_video)
-            return
-    os.replace(tmp_video, out_video)
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        try:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except ImportError:
+            ffmpeg = None
+    if not ffmpeg:
+        raise RuntimeError(
+            "Aucun encodeur H.264 disponible : installer ffmpeg ou lancer avec `uv sync` "
+            "(imageio-ffmpeg fournit un binaire portable)."
+        )
+
+    done = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", tmp_video, "-c:v", "libx264",
+                           "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out_video)])
+    if done.returncode != 0:
+        raise RuntimeError(f"Réencodage H.264 impossible (ffmpeg a retourné {done.returncode})")
+    os.remove(tmp_video)
 
 
 if __name__ == "__main__":
