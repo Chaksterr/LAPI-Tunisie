@@ -396,13 +396,11 @@ LAPI-Tunisie/
 
 | Area | Planned work |
 |---|---|
-| **Video evaluation** | label the true plates of the test clips, then measure the share of correct plates with the vote and with a single frame |
-| **Tracking** | merge two IDs that carry the same plate, and ignore parked vehicles |
-| **Tilted plates** | a more robust deskew, or CRNN training with rotations; tilt is the cause of 5 failures out of 6 |
-| **Combined readers** | when the CRNN and Azure disagree, mark the plate uncertain; one of the two is right on 48 of the 50 photos |
-| **Crop margin** | adopt the 2% to 5% margin, which reaches 94% exact match in the ablation, after a check on more photos |
-| **Other formats** | two-line plates, NT plates and rental plates |
-| **Hard conditions** | night photos, rain and moving vehicles, to measure the real value of image enhancement |
+| **Hard conditions** | test at night and in rain, to measure the real value of image enhancement |
+| **Tilted plates** | a more robust deskew; tilt causes 5 of the 6 failures |
+| **Combined readers** | mark a plate uncertain when the CRNN and Azure disagree |
+| **Video** | label the test clips to measure the vote, and merge duplicate track IDs |
+| **Other formats** | two-line, NT and rental plates |
 
 ---
 
