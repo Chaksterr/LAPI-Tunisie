@@ -20,23 +20,9 @@
   <img src="figures/video/legend-yellow.svg" width="12" height="12" alt="yellow"> <b>Yellow</b>: plate box
 </p>
 
-## Contents
-
-1. [Architecture](#architecture)
-2. [Data](#data)
-3. [Image pipeline](#image-pipeline)
-4. [Video mode](#video-mode)
-5. [Models](#models)
-6. [Evaluation](#evaluation)
-7. [Web application](#web-application)
-8. [Getting started](#getting-started)
-9. [Repository structure](#repository-structure)
-10. [Limitations](#limitations)
-11. [Future work](#future-work)
-
 ---
 
-## Architecture
+## 1. Architecture
 
 ![System architecture](figures/architecture/architecture.svg)
 
@@ -44,7 +30,7 @@ A photo goes through four stages: detection, normalization, recognition and vali
 
 ---
 
-## Data
+## 2. Data
 
 | Dataset | Content | Used for |
 |---|---|---|
@@ -58,7 +44,7 @@ The data stays on Kaggle, Zindi and YouTube; it is not in this repository. Two-l
 
 ---
 
-## Image pipeline
+## 3. Image pipeline
 
 | Step | Method | Function in [`anpr.py`](anpr.py) |
 |---|---|---|
@@ -73,13 +59,13 @@ The data stays on Kaggle, Zindi and YouTube; it is not in this repository. Two-l
 
 ---
 
-## Video mode
+## 4. Video mode
 
 > **Note.** The same pipeline also works on videos ([`run_video`](anpr.py)): each vehicle is tracked with ByteTrack and its plate is chosen by a vote over several readings. From the command line: `python anpr.py path/to/clip.mp4 --stride 3`, which writes an annotated video and a CSV with one row per vehicle.
 
 ---
 
-## Models
+## 5. Models
 
 **Main pipeline**
 
@@ -142,7 +128,7 @@ Notebook: [`03-anpr-crnn-ocr-training`](notebooks/03-anpr-crnn-ocr-training.ipyn
 
 ---
 
-## Evaluation
+## 6. Evaluation
 
 The photo pipeline is evaluated on the 50 hand-labeled test photos with two metrics: the share of plates read fully correctly (*exact match*) and the character error rate (CER: the Levenshtein distance divided by the length of the true text). Every table below comes from a CSV file in [`evaluation/`](evaluation/), produced by the [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb) notebook, except the Azure results, produced locally by [`evaluate_azure.py`](evaluation/azure/evaluate_azure.py) with the same method (the CRNN, run again with this script, gives the same 88% and 0.025 as in the notebook).
 
@@ -211,7 +197,7 @@ The right plate is found on all 50 photos, so every error comes from the reading
 
 ---
 
-## Web application
+## 7. Web application
 
 After the [installation](#installation), start the server from the project folder:
 
@@ -236,7 +222,7 @@ The images in these screenshots come from the first test clip ([source](https://
 
 ---
 
-## Getting started
+## 8. Getting started
 
 ### Requirements
 
@@ -350,7 +336,7 @@ To open them locally with the training dependencies: `uv sync --extra training`,
 
 ---
 
-## Repository structure
+## 9. Repository structure
 
 ```
 LAPI-Tunisie/
@@ -382,7 +368,7 @@ LAPI-Tunisie/
 
 ---
 
-## Limitations
+## 10. Limitations
 
 - The photo data is almost all daytime, without rain, with parked cars.
 - Only standard one-line plates are read (no NT plates, rental plates or two-line plates).
@@ -392,7 +378,7 @@ LAPI-Tunisie/
 
 ---
 
-## Future work
+## 11. Future work
 
 | Area | Planned work |
 |---|---|
@@ -404,7 +390,7 @@ LAPI-Tunisie/
 
 ---
 
-## Authors
+## 12. Authors
 
 **Mohamed Ali Djemal** and **Ahmed Chakcha**, final-year Data Engineering students
 
