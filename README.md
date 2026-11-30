@@ -320,6 +320,20 @@ out = anpr.run_video("clip.mp4", out_video="clip_annote.mp4", out_csv="clip.csv"
 print([v["plate"] for v in out["vehicles"] if v["status"] == "acceptée"])
 ```
 
+### Hugging Face
+
+The two trained models are also on the Hugging Face Hub:
+[`Chakster/lapi-tunisie-plate-detector`](https://huggingface.co/Chakster/lapi-tunisie-plate-detector) (YOLO11n) and
+[`Chakster/lapi-tunisie-crnn`](https://huggingface.co/Chakster/lapi-tunisie-crnn) (CRNN).
+
+```python
+from huggingface_hub import hf_hub_download
+import anpr
+
+anpr.load_models(hf_hub_download("Chakster/lapi-tunisie-plate-detector", "plate_detector.pt"),
+                 hf_hub_download("Chakster/lapi-tunisie-crnn", "crnn.pth"), use_easyocr=False)
+```
+
 ### Notebooks
 
 They run on Kaggle (T4 GPU), in the order of their number. On Kaggle, they keep their names without the number (for example `anpr-pipeline`), which is how they refer to each other. Their results are already saved in [`evaluation/`](evaluation/) and [`figures/`](figures/), so they do not need to be run again to use the project.

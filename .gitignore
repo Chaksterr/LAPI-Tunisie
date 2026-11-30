@@ -51,3 +51,10 @@ docs/*
 
 # Anciennes versions de l'article (seule la version finale LAPI-Tunisie.pdf est publiée)
 LAPI-Tunisie_v*.pdf
+
+# Gardés en local : présentation, schémas Excalidraw, mascotte, article PDF
+presentation/
+figures/architecture/*.excalidraw
+figures/architecture/make_excalidraw.py
+LAPI-Tunisie.pdf
+figures/mascot/
