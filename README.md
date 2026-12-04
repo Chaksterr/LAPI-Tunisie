@@ -5,9 +5,12 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-CRNN-EE4C2C?logo=pytorch&logoColor=white)
 ![Ultralytics YOLO11](https://img.shields.io/badge/Ultralytics-YOLO11%20%2B%20ByteTrack-111F68)
-![OpenCV](https://img.shields.io/badge/OpenCV-preprocessing-5C3EE8?logo=opencv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white)
 ![Azure AI Vision](https://img.shields.io/badge/Azure%20AI%20Vision-OCR%20comparison-0078D4?logo=microsoftazure&logoColor=white)
+![MLflow](https://img.shields.io/badge/MLflow-experiment%20tracking-0194E2?logo=mlflow&logoColor=white)
+![Hugging Face](https://img.shields.io/badge/Hugging%20Face-models%20%2B%20Space-FFD21E?logo=huggingface&logoColor=black)
+![Datadog](https://img.shields.io/badge/Datadog-monitoring-632CA6?logo=datadog&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?logo=githubactions&logoColor=white)
 
 <p align="center">
   <img src="figures/video/demo.gif" alt="Video mode: each vehicle is tracked, and its plate appears once enough readings agree" width="640">
