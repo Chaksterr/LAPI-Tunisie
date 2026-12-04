@@ -1,0 +1,43 @@
+# Réglages de la partie MLOps : tous les scripts lisent ce fichier.
+# Changer une valeur ici puis relancer : MLflow garde l'ancienne et la nouvelle valeur.
+
+detector:              # YOLO11n, trouve la plaque (notebook 02)
+  base_model: yolo11n.pt
+  epochs: 60
+  imgsz: 640
+  batch: 16
+  patience: 15
+  seed: 42
+  val_share: 0.1       # part des photos d'entraînement gardée pour la validation
+
+crnn:                  # lit les caractères (notebook 03)
+  epochs: 200
+  lr: 0.001
+  batch: 16
+  patience: 30
+  warmup_epochs: 10    # augmentation des données à partir de cette epoch
+  aug_prob: 0.7
+  val_share: 0.1       # découpage par numéro de plaque
+  seed: 42
+
+pipeline:              # réglages de la lecture (anpr.py)
+  ocr: crnn
+  margin: 0.08         # marge autour de la plaque ; l'ablation donne 94 % avec 0.02 à 0.05
+  conf_vehicle: 0.4
+  conf_plate: 0.25
+
+data:                  # chemins relatifs au dossier mlops/
+  kaggle_dir: ../data/kaggle-plates/ds/dataset            # photos + XML (train/, test/)
+  zindi_detection_dir: ../data/zindi/detection            # license_plates_detection_train.csv + images
+  zindi_ocr_dir: ../data/zindi/ocr                        # license_plates_recognition_train.csv + crops
+  test_labels: ../labels/test_labels.csv                  # texte des 50 photos de test
+
+gate:                  # règle pour garder un modèle
+  min_exact: 0.88      # au moins 88 % de plaques lues entièrement juste
+  max_cer: 0.03        # au plus 3 % d'erreurs de caractères (modèle actuel : 0.0254)
+
+registry:              # modèles publiés sur le Hugging Face Hub
+  crnn_repo: Chakster/lapi-tunisie-crnn
+  detector_repo: Chakster/lapi-tunisie-plate-detector
+  champion_tag: champion
+  space_repo: Chakster/lapi-tunisie      # Hugging Face Space statique (version navigateur)

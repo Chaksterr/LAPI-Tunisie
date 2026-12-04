@@ -1,0 +1,15 @@
+# Environnement et secrets de la partie MLOps
+.venv/
+.env
+
+# MLflow local (base de suivi et artefacts des runs)
+mlflow.db
+mlruns/
+mlartifacts/
+
+# Sorties des scripts et modèles champion téléchargés
+outputs/
+champion_models/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

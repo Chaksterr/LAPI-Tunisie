@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>LAPI · banc de test navigateur</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+  <style>body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; } pre { background: #f4f4f4; padding: 12px; }
+    td { padding: 2px 10px; font-family: monospace; } .no { color: #b3121f; }</style>
+</head>
+<body>
+<h1>Banc de test : la version navigateur sur les 50 photos</h1>
+<p id="state">Chargement…</p>
+<pre id="summary"></pre>
+<table id="rows"></table>
+<script type="module">
+// Même mesure que pipeline/evaluate.py : plaque principale, exact match, CER, format valide.
+import { analyze, loadImage, loadModels, label, cer } from "../pipeline.js";
+const $ = (id) => document.getElementById(id);
+await loadModels("../models/");
+const labels = await (await fetch("labels.json")).json();
+const rows = [];
+for (const [i, { file, truth }] of labels.entries()) {
+  $("state").textContent = `Photo ${i + 1} / ${labels.length}`;
+  const img = await loadImage(await (await fetch("photos/" + file)).blob());
+  const out = await analyze(img);
+  const r = out.main;
+  const pred = r ? (r.valid ? label(r.text) : r.text) : "";
+  rows.push({ file, truth, pred, correct: pred === truth, cer: cer(pred, truth), valid: !!(r && r.valid), ms: out.ms.total });
+  $("rows").insertAdjacentHTML("beforeend",
+    `<tr class="${pred === truth ? "" : "no"}"><td>${file}</td><td>${truth}</td><td>${pred}</td><td>${out.ms.total.toFixed(0)} ms</td></tr>`);
+}
+const mean = (k) => rows.reduce((a, r) => a + Number(r[k]), 0) / rows.length;
+const summary = { n: rows.length, exact_match: +mean("correct").toFixed(4), cer: +mean("cer").toFixed(4),
+  valid_format: +mean("valid").toFixed(4), ms_per_photo: +mean("ms").toFixed(1),
+  errors: rows.filter((r) => !r.correct).map((r) => `${r.file}: ${r.truth} -> ${r.pred}`) };
+$("summary").textContent = JSON.stringify(summary, null, 2);
+$("state").textContent = "Terminé";
+window.BENCH = summary;
+</script>
+</body>
+</html>

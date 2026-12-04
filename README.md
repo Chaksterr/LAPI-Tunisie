@@ -336,7 +336,68 @@ To open them locally with the training dependencies: `uv sync --extra training`,
 
 ---
 
-## 9. Repository structure
+## 9. MLOps
+
+The [`mlops/`](mlops/) folder turns the notebooks into a repeatable cycle: every model is measured the same way, compared with the one in production, and replaced only if it is better. It is a separate uv project with its own environment; it imports [`anpr.py`](anpr.py) and [`web/server.py`](web/server.py) and reads [`models/`](models/), but never modifies them, so the demo above keeps working as it is.
+
+![MLOps cycle](figures/mlops/mlops_architecture.svg)
+
+| Step | File in `mlops/` | Tool |
+|---|---|---|
+| Settings | `params.yaml`: training settings, pipeline settings, gate thresholds | |
+| Prepare | `pipeline/prepare_data.py`: Pascal VOC to YOLO, duplicates removed, train / val / test split | |
+| Train | `pipeline/train_detector.py` (YOLO11n), `pipeline/train_crnn.py` (CRNN) | local GPU + MLflow |
+| Test | `pipeline/evaluate.py`: full pipeline on the 50 test photos | MLflow |
+| Quality gate | `pipeline/gate.py`: exact match ≥ 88%, CER ≤ 0.03, and better than the current champion | |
+| Champion | `pipeline/register.py`: models published with the `champion` tag | Hugging Face Hub |
+| Public app | `pipeline/export_onnx.py` (champion models to ONNX) and `space-static/`: the photo pipeline rewritten in JavaScript | Hugging Face Space (static), ONNX Runtime Web |
+| Server app | `serving/app.py`: the web app above, plus `/health`, loading the `champion` models | FastAPI |
+| Monitor | latency, confidence, invalid-format rate, plates not found (server app) | Datadog |
+| Automate | [`.github/workflows/mlops.yml`](.github/workflows/mlops.yml): lint, tests; manual deploy of the static Space | GitHub Actions |
+
+**Try it online: [huggingface.co/spaces/Chakster/lapi-tunisie](https://huggingface.co/spaces/Chakster/lapi-tunisie).** The three models run in the visitor's browser with ONNX Runtime Web, so the photo is never sent to a server, and the Space is free to host. On the 50 test photos, this browser version reads **90%** of the plates fully right (CER 0.023), against 88% for the Python pipeline; it only reads the grey plate (no deskew fallback) and has no video mode.
+
+**Setup.** From the `mlops/` folder: `uv sync`, then copy `.env.example` to `.env` and fill in the Hugging Face token (write access) and the Datadog API key and site. Every command below runs from `mlops/`.
+
+**One cycle with the current models.**
+
+```bash
+uv run python pipeline/evaluate.py            # score on the 50 test photos, logged in MLflow
+uv run python pipeline/gate.py                # accepted or rejected
+uv run python pipeline/register.py            # dry run: shows what would be published
+uv run python pipeline/register.py --yes      # publishes the models and moves the champion tag
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000   # runs at http://localhost:5000
+```
+
+**Retraining.** It needs the Zindi data in the folders named in `params.yaml`:
+
+```bash
+uv run python pipeline/prepare_data.py
+uv run python pipeline/train_detector.py
+uv run python pipeline/train_crnn.py
+uv run python pipeline/evaluate.py --models-dir outputs/models
+```
+
+**The public app (static Space).**
+
+```bash
+uv run python pipeline/export_onnx.py                # champion models -> ONNX, checked against PyTorch
+uv run python space-static/build.py --bench          # assembles outputs/space-static/ (+ local test bench)
+uv run python -m http.server 8000 -d outputs/space-static   # http://localhost:8000, bench at /bench/bench.html
+uv run python space-static/build.py --push --yes     # publishes the Space (without the test photos)
+```
+
+**The server app.** `uv run uvicorn serving.app:app --port 7860` runs it locally (add `LAPI_MODEL_SOURCE=hub` to load the champion from the Hub). It is the full app, with the video mode, and it sends its metrics to Datadog.
+
+**Monitoring.** The server app sends metrics straight to the Datadog API (no agent needed), with the tags `env`, `model_version` and `ocr`. The `lapi.plate.invalid_format` rate is the drift signal: if it rises, new kinds of photos (night, rain) are reaching the app. Plate text and images are never sent.
+
+**Tests.** `uv run pytest -v` checks the plate rules, the gate decisions and the app.
+
+> **What the cycle is for today.** Measuring, comparing and shipping models is useful now: for example, the margin ablation (94% with a 2–5% margin) can be tried by changing one line of `params.yaml`. The monitoring and retraining half is ready, but it will only matter once the app has real users and new labeled photos.
+
+---
+
+## 10. Repository structure
 
 ```
 LAPI-Tunisie/
@@ -353,11 +414,19 @@ LAPI-Tunisie/
 │   └── azure/              Azure AI Vision against the CRNN on the 50 photos (script and results)
 ├── figures/
 │   ├── architecture/       architecture diagram: SVG for GitHub, PNG for the report, and its generator script
+│   ├── mlops/              MLOps cycle diagram (SVG)
 │   ├── app/                screenshots of the web application
 │   ├── video/              animated demo of the video mode
 │   └── ...                 notebook figures, sorted by step
 ├── labels/                 text of the 50 hand-labeled test photos
 ├── docs/                   pipeline steps 1 to 3 explained
+├── mlops/                  MLOps cycle, separate uv project (section 9)
+│   ├── params.yaml         training and pipeline settings, quality gate thresholds
+│   ├── pipeline/           prepare, train, evaluate, gate, register, ONNX export (+ shared helpers)
+│   ├── serving/            the web app with champion models, /health and Datadog metrics
+│   ├── space-static/       browser version (JavaScript + ONNX models): the public Hugging Face Space
+│   └── tests/              plate rules, quality gate, app
+├── .github/workflows/      CI of the MLOps part (lint, tests, manual deploy of the static Space)
 ├── .env.example            Azure endpoint and key to fill in (optional), copied to .env
 ├── data/                   not versioned: local video clips and results of the web application
 ├── pyproject.toml          uv project: base inference deps + app/training/azure extras
@@ -368,7 +437,7 @@ LAPI-Tunisie/
 
 ---
 
-## 10. Limitations
+## 11. Limitations
 
 - The photo data is almost all daytime, without rain, with parked cars.
 - Only standard one-line plates are read (no NT plates, rental plates or two-line plates).
@@ -378,7 +447,7 @@ LAPI-Tunisie/
 
 ---
 
-## 11. Future work
+## 12. Future work
 
 | Area | Planned work |
 |---|---|
@@ -390,7 +459,7 @@ LAPI-Tunisie/
 
 ---
 
-## 12. Authors
+## 13. Authors
 
 **Mohamed Ali Djemal** and **Ahmed Chakcha**, final-year Data Engineering students
 

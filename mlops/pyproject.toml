@@ -1,0 +1,60 @@
+[project]
+name = "lapi-tunisie-mlops"
+version = "0.1.0"
+description = "Partie MLOps de LAPI Tunisie : suivi des expériences, quality gate, registre, service et monitoring"
+requires-python = ">=3.12"
+
+# Projet séparé de la démo : il a son propre environnement (mlops/.venv) et
+# ne modifie jamais les fichiers de la racine. Il importe ../anpr.py et lit
+# ../models/ en lecture seule.
+dependencies = [
+    # pipeline anpr.py (mêmes bibliothèques que la démo)
+    "numpy>=1.26",
+    "opencv-python-headless>=4.9",
+    "pandas>=2.0",
+    "torch==2.14.1",
+    "torchvision==0.29.1",
+    "ultralytics>=8.3",
+    "lap>=0.5",
+    "imageio-ffmpeg>=0.6",
+    # MLOps
+    "mlflow>=3.1",
+    "huggingface_hub>=0.24",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    # service et monitoring
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "datadog>=0.50",
+    "onnx>=1.16",
+    "onnxruntime>=1.18",
+    "onnxslim>=0.1",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "pytest>=8.0",
+    "httpx>=0.27",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+# même règle que la démo : OpenCV sans interface graphique
+override-dependencies = ["opencv-python ; sys_platform == 'never'"]
+
+# PyTorch CUDA 13 (même build que la démo, pour la RTX 4060)
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"

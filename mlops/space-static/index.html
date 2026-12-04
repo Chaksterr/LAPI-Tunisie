@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAPI Tunisie · Lecture des plaques</title>
+  <meta name="description" content="Lecture automatique des plaques d'immatriculation tunisiennes, directement dans le navigateur.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap mast-row">
+    <div class="brand">
+      <img src="logo.svg" alt="" width="38" height="38">
+      <div><b>LAPI Tunisie</b><small>Lecture automatique des plaques d'immatriculation</small></div>
+    </div>
+    <span id="status" class="status"><i></i><span>Chargement des modèles…</span></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Lire une plaque tunisienne</h1>
+    <p>Déposez une photo de voiture. Les trois modèles tournent <b>dans votre navigateur</b> :
+      la photo n'est envoyée à aucun serveur.</p>
+  </section>
+
+  <label id="drop" class="drop">
+    <input id="file" type="file" accept="image/*" hidden>
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 16v3h16v-3M12 4v11M7 9l5-5 5 5"/></svg>
+    <span><b>Choisir une photo</b> ou la déposer ici</span>
+    <small>JPG ou PNG · reste sur votre appareil</small>
+  </label>
+
+  <section id="result" class="result hidden">
+    <div class="photo"><canvas id="view"></canvas></div>
+    <aside class="card">
+      <div class="k">Plaque lue</div>
+      <div id="plate" class="plate">—</div>
+      <div id="verdict" class="verdict"></div>
+      <dl class="facts">
+        <dt>Confiance (CRNN)</dt><dd id="conf">—</dd>
+        <dt>Plaque trouvée</dt><dd id="where">—</dd>
+        <dt>Véhicules</dt><dd id="vehicles">—</dd>
+        <dt>Temps</dt><dd id="time">—</dd>
+      </dl>
+      <div class="k">Plaque découpée</div>
+      <canvas id="crop" class="strip"></canvas>
+      <div class="k">Entrée du CRNN (gris, 32 × 128)</div>
+      <canvas id="input" class="strip pix"></canvas>
+      <div id="others" class="others"></div>
+    </aside>
+  </section>
+
+  <section class="how">
+    <h2>Comment ça marche</h2>
+    <ol>
+      <li><b>Véhicules</b> : YOLO11s (pré-entraîné sur COCO) trouve voitures, motos, bus et camions.</li>
+      <li><b>Plaque</b> : YOLO11n, entraîné sur 1 404 photos tunisiennes, cherche la plaque dans chaque véhicule.</li>
+      <li><b>Lecture</b> : un CRNN (CNN + BiLSTM, perte CTC) entraîné pour ce projet lit les caractères.</li>
+      <li><b>Règles</b> : le texte doit suivre le format tunisien (<span dir="rtl">تونس</span>), sinon il est marqué incertain.</li>
+    </ol>
+    <p id="model" class="muted"></p>
+    <p class="muted">Code : <a href="https://github.com/Chaksterr/LAPI-Tunisie">github.com/Chaksterr/LAPI-Tunisie</a> ·
+      modèles : <a href="https://huggingface.co/Chakster/lapi-tunisie-crnn">lapi-tunisie-crnn</a>,
+      <a href="https://huggingface.co/Chakster/lapi-tunisie-plate-detector">lapi-tunisie-plate-detector</a>.
+      Les vidéos sont lues par l'application complète (dépôt GitHub), pas dans cette version navigateur.</p>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

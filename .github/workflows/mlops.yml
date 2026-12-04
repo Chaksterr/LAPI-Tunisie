@@ -1,0 +1,64 @@
+# CI de la partie MLOps (dossier mlops/). La démo n'est pas modifiée.
+#  - test   : ruff + pytest sur CPU (règles du pipeline, quality gate, application servie)
+#  - deploy : à la main (Actions > MLOps > Run workflow, case « deploy ») : modèles champion -> ONNX,
+#             puis publication du Space statique gratuit (version navigateur)
+#             secret GitHub nécessaire : HF_TOKEN (droit write)
+name: MLOps
+
+on:
+  push:
+    paths: ["mlops/**", "anpr.py", "web/**", ".github/workflows/mlops.yml"]
+  pull_request:
+    paths: ["mlops/**", "anpr.py", "web/**", ".github/workflows/mlops.yml"]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Publier l'application sur le Hugging Face Space"
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dépendances (PyTorch CPU)
+        run: |
+          pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r mlops/requirements-ci.txt pytest httpx ruff
+          pip uninstall -y opencv-python
+          pip install --force-reinstall --no-deps opencv-python-headless
+      - name: Ruff
+        run: ruff check mlops
+      - name: Pytest
+        working-directory: mlops
+        run: pytest -v
+
+  deploy:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dépendances (PyTorch CPU + ONNX)
+        run: |
+          pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r mlops/requirements-ci.txt onnx onnxruntime onnxslim
+          pip uninstall -y opencv-python
+          pip install --force-reinstall --no-deps opencv-python-headless
+      - name: Modèles champion -> ONNX
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python mlops/pipeline/export_onnx.py
+      - name: Publier le Space statique
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python mlops/space-static/build.py --push --yes

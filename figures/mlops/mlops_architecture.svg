@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 76 1600 556" width="1600" height="556" font-family="'IBM Plex Sans', 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>LAPI Tunisie: MLOps cycle</title>
+<desc>Data, prepare, train, test, quality gate, champion, app and monitoring, with a drift loop back to the data, MLflow tracking and GitHub Actions automation.</desc>
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1f2937"/></marker>
+  <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ca3af"/></marker>
+  <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker>
+  <style>
+    text { fill: #111827; }
+    .t   { font-size: 20px; font-weight: 700; }
+    .st  { font-size: 13px; fill: #6b7280; }
+    .h   { font-size: 15px; font-weight: 600; }
+    .m   { font-size: 12px; fill: #4b5563; }
+    .mono { font-family: 'IBM Plex Mono', Consolas, 'Courier New', monospace; font-size: 12px; fill: #1f2937; }
+    .sec { font-size: 12px; font-weight: 600; letter-spacing: .14em; fill: #6b7280; }
+    .ln  { stroke: #1f2937; stroke-width: 1.4; fill: none; }
+    .gl  { stroke: #9ca3af; stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; }
+    .rl  { stroke: #dc2626; stroke-width: 1.4; fill: none; stroke-dasharray: 6 4; }
+    .loc { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.3; }
+    .hf  { fill: #fefce8; stroke: #ca8a04; stroke-width: 1.3; }
+    .dd  { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.3; }
+    .gr  { fill: #f9fafb; stroke: #6b7280; stroke-width: 1.1; }
+    .op  { fill: #ffffff; stroke: #9ca3af; stroke-width: 1.1; stroke-dasharray: 5 4; }
+  </style>
+</defs>
+<rect width="1600" height="650" fill="#ffffff"/>
+
+<!-- phase headers -->
+<text class="sec" x="41" y="100">DATA</text>
+<path d="M41 110H201" stroke="#d1d5db"/>
+<text class="sec" x="235" y="100">TRAINING</text>
+<path d="M235 110H589" stroke="#d1d5db"/>
+<text class="sec" x="623" y="100">VALIDATION</text>
+<path d="M623 110H977" stroke="#d1d5db"/>
+<text class="sec" x="1011" y="100">DELIVERY</text>
+<path d="M1011 110H1365" stroke="#d1d5db"/>
+<text class="sec" x="1399" y="100">OPERATIONS</text>
+<path d="M1399 110H1559" stroke="#d1d5db"/>
+
+<!-- params.yaml bar -->
+<rect class="gr" x="235" y="126" width="742" height="34" rx="6"/>
+<text class="mono" x="255" y="148" font-weight="600">params.yaml</text>
+<text class="m" x="606" y="148" text-anchor="middle">training settings · pipeline margin · gate thresholds</text>
+<path class="gl" d="M315 160V196" marker-end="url(#g)"/>
+<path class="gl" d="M509 160V196" marker-end="url(#g)"/>
+<path class="gl" d="M703 160V196" marker-end="url(#g)"/>
+<path class="gl" d="M897 160V196" marker-end="url(#g)"/>
+
+<!-- main row -->
+<g>
+  <rect class="hf" x="41" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="121" y="228" text-anchor="middle">Data</text>
+  <text class="mono" x="121" y="250" text-anchor="middle">HF Dataset</text>
+  <text class="m" x="121" y="270" text-anchor="middle">Kaggle + Zindi photos</text>
+  <text class="m" x="121" y="286" text-anchor="middle">50 labeled test photos</text>
+</g>
+<g>
+  <rect class="loc" x="235" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="315" y="228" text-anchor="middle">Prepare</text>
+  <text class="mono" x="315" y="250" text-anchor="middle">prepare_data.py</text>
+  <text class="m" x="315" y="270" text-anchor="middle">VOC → YOLO format</text>
+  <text class="m" x="315" y="286" text-anchor="middle">duplicates removed</text>
+</g>
+<g>
+  <rect class="loc" x="429" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="509" y="228" text-anchor="middle">Train</text>
+  <text class="mono" x="509" y="250" text-anchor="middle">train_*.py</text>
+  <text class="m" x="509" y="270" text-anchor="middle">YOLO11n + CRNN</text>
+  <text class="m" x="509" y="286" text-anchor="middle">on the RTX 4060</text>
+</g>
+<g>
+  <rect class="loc" x="623" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="703" y="228" text-anchor="middle">Test</text>
+  <text class="mono" x="703" y="250" text-anchor="middle">evaluate.py</text>
+  <text class="m" x="703" y="270" text-anchor="middle">50 test photos</text>
+  <text class="m" x="703" y="286" text-anchor="middle">exact match · CER</text>
+</g>
+<g>
+  <rect class="loc" x="817" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="897" y="228" text-anchor="middle">Quality gate</text>
+  <text class="mono" x="897" y="250" text-anchor="middle">gate.py</text>
+  <text class="m" x="897" y="270" text-anchor="middle">≥ 88 % · CER ≤ 0.03</text>
+  <text class="m" x="897" y="286" text-anchor="middle">and beats the champion</text>
+</g>
+<g>
+  <rect class="hf" x="1011" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="1091" y="228" text-anchor="middle">Champion</text>
+  <text class="mono" x="1091" y="250" text-anchor="middle">register.py</text>
+  <text class="m" x="1091" y="270" text-anchor="middle">HF model repos</text>
+  <text class="m" x="1091" y="286" text-anchor="middle">tag: champion</text>
+</g>
+<g>
+  <rect class="hf" x="1205" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="1285" y="228" text-anchor="middle">App</text>
+  <text class="mono" x="1285" y="250" text-anchor="middle">space-static/</text>
+  <text class="m" x="1285" y="270" text-anchor="middle">static HF Space</text>
+  <text class="m" x="1285" y="286" text-anchor="middle">ONNX in the browser</text>
+</g>
+<g>
+  <rect class="dd" x="1399" y="200" width="160" height="96" rx="8"/>
+  <text class="h" x="1479" y="228" text-anchor="middle">Monitor</text>
+  <text class="mono" x="1479" y="250" text-anchor="middle">Datadog</text>
+  <text class="m" x="1479" y="270" text-anchor="middle">latency · confidence</text>
+  <text class="m" x="1479" y="286" text-anchor="middle">invalid-format rate</text>
+</g>
+
+<!-- main arrows -->
+<path class="ln" d="M203 248H231" marker-end="url(#a)"/>
+<path class="ln" d="M397 248H425" marker-end="url(#a)"/>
+<path class="ln" d="M591 248H619" marker-end="url(#a)"/>
+<path class="ln" d="M785 248H813" marker-end="url(#a)"/>
+<path class="ln" d="M979 248H1007" marker-end="url(#a)"/>
+<path class="ln" d="M1173 248H1201" marker-end="url(#a)"/>
+<path class="ln" d="M1367 248H1395" marker-end="url(#a)"/>
+
+<!-- second row -->
+<g>
+  <rect class="gr" x="235" y="340" width="160" height="60" rx="8"/>
+  <text class="h" x="315" y="360" text-anchor="middle" font-size="14">Demo code</text>
+  <text class="mono" x="315" y="378" text-anchor="middle" font-size="11">anpr.py · web/</text>
+  <text class="mono" x="315" y="392" text-anchor="middle" font-size="11">models/</text>
+</g>
+<text class="m" x="315" y="418" text-anchor="middle">imported read-only</text>
+
+<g>
+  <rect class="loc" x="429" y="340" width="354" height="60" rx="8" fill="#f8fbff"/>
+  <text class="h" x="606" y="364" text-anchor="middle" font-size="14">MLflow (local)</text>
+  <text class="m" x="606" y="386" text-anchor="middle">every run: settings, curves, scores, model files · mlflow ui</text>
+</g>
+<path class="gl" d="M509 298V336" marker-end="url(#g)"/>
+<path class="gl" d="M703 298V336" marker-end="url(#g)"/>
+
+<g>
+  <rect class="op" x="817" y="340" width="160" height="60" rx="8"/>
+  <text class="h" x="897" y="364" text-anchor="middle" font-size="14" fill="#dc2626">Rejected</text>
+  <text class="m" x="897" y="386" text-anchor="middle">the old champion stays</text>
+</g>
+<path class="rl" d="M897 298V336" marker-end="url(#r)"/>
+
+<g>
+  <rect class="gr" x="1205" y="340" width="160" height="60" rx="8"/>
+  <text class="h" x="1285" y="364" text-anchor="middle" font-size="14">Users</text>
+  <text class="m" x="1285" y="386" text-anchor="middle">photos and videos</text>
+</g>
+<path class="ln" d="M1285 338V300" marker-end="url(#a)"/>
+
+<!-- drift loop -->
+<path class="rl" d="M1479 298V470H121V300" marker-end="url(#r)"/>
+<rect x="560" y="458" width="480" height="24" fill="#ffffff"/>
+<text x="800" y="475" text-anchor="middle" font-size="13" fill="#dc2626" font-weight="600">drift alert: invalid-format rate rises → label new photos → retrain</text>
+
+<!-- automation band -->
+<rect class="gr" x="41" y="510" width="1518" height="48" rx="8"/>
+<text class="h" x="61" y="539" font-size="14">GitHub Actions</text>
+<text class="m" x="235" y="539"><tspan font-weight="600">every push</tspan>  ruff → pytest</text>
+<text class="m" x="817" y="539"><tspan font-weight="600">manual</tspan>  ONNX export → publish the static Space</text>
+
+<!-- legend -->
+<g font-size="12">
+  <rect class="loc" x="41" y="590" width="18" height="14" rx="3"/><text class="m" x="66" y="602">runs on the local PC</text>
+  <rect class="hf" x="231" y="590" width="18" height="14" rx="3"/><text class="m" x="256" y="602">Hugging Face (data, models, app)</text>
+  <rect class="dd" x="491" y="590" width="18" height="14" rx="3"/><text class="m" x="516" y="602">Datadog</text>
+  <rect class="gr" x="601" y="590" width="18" height="14" rx="3"/><text class="m" x="626" y="602">code, users, CI</text>
+  <path class="gl" d="M761 597H795"/><text class="m" x="803" y="602">settings and logs</text>
+  <path class="rl" d="M941 597H975"/><text class="m" x="983" y="602">rejection and drift loop</text>
+</g>
+</svg>
