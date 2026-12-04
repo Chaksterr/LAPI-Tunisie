@@ -70,60 +70,40 @@ The data stays on Kaggle, Zindi and YouTube; it is not in this repository. Two-l
 
 ## 5. Models
 
-**Main pipeline**
-
-- **YOLO11s** finds the vehicles. *Used as it is.*<br>
-  An object detector: in one pass over the image, it predicts boxes and classes. COCO weights, no extra training.
-- **YOLO11n** finds the plate inside each vehicle. *Trained for this project.*<br>
-  The smallest version of the same detector, fine-tuned on Tunisian plates with a single class: *plate*.
-- **CRNN** reads the characters. *Trained for this project.*<br>
-  A CNN that extracts visual features, then a BiLSTM that reads them as a sequence. Trained from scratch.
-- **ByteTrack** follows each vehicle in a video. *Used as it is.*<br>
-  Not a neural network: it links the boxes of two frames by their position and overlap.
-
-**Comparison only**
-
-- **EasyOCR**: a general-purpose OCR, not specific to plates, used as the baseline.
-- **Azure AI Vision**: Microsoft's commercial OCR (Read), called through an API. Optional; the plate image is sent to Microsoft.
+| Model | Job | Origin |
+|---|---|---|
+| **YOLO11s** | finds the vehicles | used as it is (COCO weights) |
+| **YOLO11n** | finds the plate in each vehicle | **trained for this project** |
+| **CRNN** | reads the characters | **trained for this project** |
+| **ByteTrack** | follows each vehicle in a video | used as it is (not a neural network) |
+| EasyOCR, Azure AI Vision | general-purpose OCRs | comparison only |
 
 ### Plate detector: YOLO11n
 
-YOLO (*You Only Look Once*) predicts boxes and a confidence score for each one in a single pass over the image. We start from YOLO11n (2.6 million parameters, 5.5 MB), already trained on COCO, and **fine-tune** it: training continues on our images so that it learns one new class, *plate*.
+YOLO11n is a small object detector (2.6 M parameters, 5.5 MB), already trained on COCO. We **fine-tune** it on Tunisian plates so it learns one class: *plate*.
 
-**Data**
-- **Training:** 1,404 images (504 Kaggle + 900 Zindi), with the plate box drawn by hand.
-- **Validation / test:** 56 / 142 Kaggle images. Validation picks the best epoch; the test set is used only once, at the end.
-- **Cleaning:** 7 duplicate photos removed by comparing file hashes (MD5), so no photo is in two sets.
-
-**Training**
-- **Image size:** 640 × 640 pixels; every image is resized to this before entering the network.
-- **Epochs:** up to 60, with *early stopping*: training stops when validation has not improved for 15 epochs.
-- **Batch size:** 16 images per weight update.
+| | |
+|---|---|
+| **Data** | 1,404 training images (504 Kaggle + 900 Zindi), 56 validation, 142 test; 7 duplicates removed |
+| **Training** | 640 × 640 images, batch 16, up to 60 epochs, stops after 15 epochs without progress |
 
 Notebook: [`02-anpr-plate-detector-training`](notebooks/02-anpr-plate-detector-training.ipynb).
 
 ### Character reader: CRNN
 
-A **CRNN** (*Convolutional Recurrent Neural Network*) reads the whole plate at once, like a line of text, without cutting it into separate characters. It was trained from scratch with PyTorch.
+The CRNN reads the whole plate at once, like a line of text, without cutting it into characters:
 
-**How it reads a plate**
+1. a **CNN** turns the 32 × 128 grey plate into 31 columns of features;
+2. a **BiLSTM** reads these columns in both directions, so each one knows its neighbours;
+3. **CTC** picks a character for each column, then merges repeats and removes blanks: `--11-0-66-T-5-6-9-0` → `106T5690`.
 
-1. **CNN.** Seven convolution layers (each with batch normalization and ReLU) turn the 32 × 128 grey image into 31 columns of 256 numbers. Each column describes one vertical slice of the plate.
-2. **BiLSTM.** Two bidirectional LSTM layers (128 units each way) read the 31 columns from left to right and from right to left, so each column also "knows" its neighbours. This helps to tell similar digits apart.
-3. **CTC.** For each column, the network scores 12 classes: a *blank*, the digits 0 to 9, and `T` for تونس. *Greedy decoding* keeps the best class per column, merges repeats and removes blanks: `--11-0-66-T-5-6-9-0` becomes `106T5690`.
+With the CTC loss, the network learns from the plate text alone, without marking where each character is.
 
-The **CTC loss** (*Connectionist Temporal Classification*) lets the network learn from the plate text alone (`106T5690`), without anyone marking where each character is in the image.
-
-**Data**
-- **Crops:** 886 one-line plate crops from Zindi, each with its text (two-line plates removed).
-- **Split:** 792 train / 94 validation, **by plate number**: the same plate is never in both sets, so validation measures reading of unseen plates.
-
-**Training**
-- **Input:** grey, 32 × 128 pixels, values in [-1, 1]; a small fixed size keeps the model fast.
-- **Size:** 2.2 million parameters (8.8 MB), small enough to run on a CPU.
-- **Optimizer:** Adam, learning rate 0.001, halved when validation stops improving.
-- **Data augmentation:** after 10 epochs, 70% of the images get random changes (margin, rotation ±5°, perspective, brightness, blur, noise), so the model sees more varied plates than the 792 real ones.
-- **Epochs:** up to 200, with early stopping after 30 epochs without progress; the best epoch is kept.
+| | |
+|---|---|
+| **Data** | 886 one-line Zindi crops: 792 train, 94 validation, split **by plate number** (no plate in both) |
+| **Training** | from scratch with PyTorch, Adam (lr 0.001), random image changes after epoch 10, up to 200 epochs |
+| **Size** | 2.2 M parameters (8.8 MB), fast enough for a CPU |
 
 ![CRNN training curves](figures/crnn-ocr/training_curves.png)
 
@@ -133,68 +113,23 @@ Notebook: [`03-anpr-crnn-ocr-training`](notebooks/03-anpr-crnn-ocr-training.ipyn
 
 ## 6. Evaluation
 
-The photo pipeline is evaluated on the 50 hand-labeled test photos with two metrics: the share of plates read fully correctly (*exact match*) and the character error rate (CER: the Levenshtein distance divided by the length of the true text). Every table below comes from a CSV file in [`evaluation/`](evaluation/), produced by the [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb) notebook, except the Azure results, produced locally by [`evaluate_azure.py`](evaluation/azure/evaluate_azure.py) with the same method (the CRNN, run again with this script, gives the same 88% and 0.025 as in the notebook).
-
-### Summary
-
-**Full system on photos.** Measured on the 50 test photos, never seen during training.
+The full pipeline is tested on **50 hand-labeled photos** never seen during training, with two metrics: *exact match* (plates read fully right) and *CER* (character error rate). All numbers come from [`evaluation/`](evaluation/) (notebook [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb), and [`evaluate_azure.py`](evaluation/azure/evaluate_azure.py) for Azure).
 
 | | EasyOCR (baseline) | Azure AI Vision (cloud) | **Trained CRNN** |
 |---|---|---|---|
-| Plates read fully correctly | 50% | 84% | **88%** |
-| Character error rate (CER) | 0.242 | 0.045 | **0.025** |
-| Readings in a valid Tunisian format | 56% | 88% | **100%** |
-| Wrong readings with a valid format | 6% | **4%** | 12% |
+| Plates read fully right | 50% | 84% | **88%** |
+| Character error rate | 0.242 | 0.045 | **0.025** |
+| Valid Tunisian format | 56% | 88% | **100%** |
 | Time per photo | 0.09 s | 0.56 s | **0.05 s** |
 | Works offline | yes | no | **yes** |
 
-Times: EasyOCR and CRNN on a Kaggle T4 GPU; Azure from a laptop (RTX 4060 for the detection) to the East US region, mostly network time, without the pause imposed by the free tier (20 calls per minute).
+**Plate detector (YOLO11n), 142 test images:** precision 0.990, recall 0.993, mAP50 0.995. The right plate is found on all 50 photos, so every error comes from the reading step.
 
-**Plate detector.** Measured on 142 test images.
-
-| Model | Precision | Recall | mAP50 | mAP50-95 |
-|---|---|---|---|---|
-| YOLO11n | 0.990 | 0.993 | 0.995 | 0.732 |
-
-In short: detection is no longer the problem (the right plate is found on all 50 test photos), and a small CRNN trained on Tunisian plates reads far better than a general-purpose OCR and slightly better than a commercial cloud OCR, ten times faster and offline.
-
-### Readers and image enhancement
-
-| Reader | Enhancement | Exact match | CER | Time per photo |
-|---|---|---|---|---|
-| EasyOCR | no | 50% | 0.242 | 0.09 s |
-| EasyOCR | yes | 42% | 0.247 | 1.25 s |
-| **CRNN** | **no** | **88%** | **0.025** | **0.05 s** |
-| CRNN | yes | 88% | 0.044 | 1.19 s |
-| Azure AI Vision | no | 84% | 0.045 | 0.56 s |
-
-- **The CRNN clearly beats EasyOCR.** On the 94 validation plate crops, the gap is even larger: 94.7% against 33%.
-- **Azure AI Vision comes close to the CRNN** (84% against 88%), but it does not know the plate format: in 5 of its 8 errors it reads the Arabic word تونس as digits and merges it with the numbers (`158897260` for 158 تونس 7260). Its other errors are missing or extra digits.
-- **The two readers fail on different plates.** Azure reads correctly 4 of the 6 plates that the CRNN gets wrong (3 of them tilted by 11° to 20°), and at least one of the two readers is right on 48 of the 50 photos. Both fail on 2 photos. Per-photo results: [`predictions_test50.csv`](evaluation/azure/predictions_test50.csv).
-- **Image enhancement brings no gain** on these daytime photos and is about 25 times slower. It stays available for dark photos (setting "Photo difficile" in the web app), but it is off by default.
-
-Effect of the enhancement on a dark, a normal and a bright photo, with their histograms:
-
-![Image enhancement before and after](figures/pipeline/enhancement_before_after.png)
-
-### Plate preprocessing
-
-An ablation study changes one preprocessing step at a time; the plate box is the same for every row, only the image given to the reader changes.
-
-| Image given to the reader | EasyOCR exact | EasyOCR CER | CRNN exact | CRNN CER |
-|---|---|---|---|---|
-| grey plate, no processing | 22% | 0.304 | **88%** | 0.025 |
-| CLAHE | 44% | 0.221 | **88%** | **0.018** |
-| deskew | 24% | 0.287 | 86% | 0.037 |
-| deskew + CLAHE | **48%** | 0.232 | 82% | 0.050 |
-| deskew + CLAHE + bilateral filter | **48%** | 0.239 | 82% | 0.050 |
-| binarization (Otsu) | 22% | 0.374 | 6% | 0.670 |
-
-Preprocessing doubles the EasyOCR score but does not help the CRNN, which was trained on raw grey plates and reads that kind of image best. A second ablation on the crop margin shows that a margin of 2% to 5% reaches 94% exact match, against 88% with the current 8% ([`margin_ablation.csv`](evaluation/final/margin_ablation.csv)).
-
-### Failures
-
-The right plate is found on all 50 photos, so every error comes from the reading step. The CRNN fails on 6 photos, each time by a single digit (wrong or missing), and 5 of these plates are tilted by 11° to 20°. These wrong readings keep a valid format, so the validation step cannot catch them.
+**What we learned**
+- **The CRNN beats both other readers**, ten times faster than Azure and offline. Azure often reads the Arabic word تونس as digits.
+- **The two readers fail on different plates:** at least one of them is right on 48 of the 50 photos.
+- **Image enhancement and plate preprocessing do not help the CRNN**, which reads raw grey plates best. A smaller crop margin (2–5% instead of 8%) reaches 94% ([`margin_ablation.csv`](evaluation/final/margin_ablation.csv)).
+- **The 6 CRNN errors** are each one wrong or missing digit, and 5 of these plates are tilted by 11° to 20°.
 
 ![The six CRNN failures](figures/evaluation/failure_cases.png)
 
@@ -227,115 +162,50 @@ The images in these screenshots come from the first test clip ([source](https://
 
 ## 8. Getting started
 
-### Requirements
+**Requirements:** Python 3.12 and [uv](https://docs.astral.sh/uv/). An NVIDIA GPU is optional: everything runs on the CPU. The trained models are already in [`models/`](models/); `yolo11s.pt` is downloaded on first use.
 
-- Python 3.12 (installed automatically by [uv](https://docs.astral.sh/uv/) if needed)
-- Optional: an NVIDIA GPU with a recent driver. Everything runs on the CPU; the GPU is used automatically when PyTorch can see it.
-- About 7 GB of disk space with the GPU version of PyTorch (CUDA libraries included); much less with the CPU version.
-
-The trained models are already in [`models/`](models/). The vehicle model (`yolo11s.pt`, 19 MB) is downloaded automatically into `models/` the first time the models are loaded.
-
-### Installation (uv)
-
-The project uses [uv](https://docs.astral.sh/uv/) and `pyproject.toml`. Dependencies are split into install profiles so the web app does not install Jupyter, and training does not install FastAPI:
-
-| Command | Installs |
-|---|---|
-| `uv sync` | inference only: OpenCV, PyTorch, Ultralytics, pandas |
-| `uv sync --extra app` | inference + FastAPI server + EasyOCR |
-| `uv sync --extra training` | inference + matplotlib, Jupyter, EasyOCR |
-| `uv sync --extra all` | everything, including the optional Azure reader |
+### Installation
 
 ```bash
 git clone https://github.com/Chaksterr/LAPI-Tunisie.git
 cd LAPI-Tunisie
-
-# choose one
-uv sync                    # inference / CLI
-uv sync --extra app        # web application
-uv sync --extra training   # notebooks and training
-
-# optional: activate the environment created by uv
-source .venv/bin/activate
+uv sync --extra app        # web app (use --extra training for the notebooks, --extra all for everything)
 ```
 
-Run commands through uv, without activating the environment. Repeat the extra on `uv run`, so uv installs it if the environment was synced for another profile:
+### Run
 
 ```bash
-uv run --extra app uvicorn web.server:app --port 8000
-uv run python anpr.py data/videos/extrait.mp4 --stride 3
+uv run --extra app uvicorn web.server:app --port 8000      # web app on http://localhost:8000
+uv run python anpr.py data/videos/clip.mp4 --stride 3      # a video from the command line
+uv run --extra training jupyter lab                         # the notebooks
 ```
 
-For the notebooks: `uv run --extra training jupyter lab`. For the app with Azure: `uv run --extra app --extra azure uvicorn web.server:app --port 8000`.
+For a specific PyTorch build (CPU only, or CUDA 13), run `uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu` (or `.../whl/cu130`), then use `uv run --no-sync`. On Google Colab, use [`requirements.txt`](requirements.txt). The optional Azure reader needs an endpoint and key in `.env` (see [`.env.example`](.env.example)).
 
-Check the installation; the last value is `True` when the GPU is used:
-
-```bash
-uv run python -c "import torch, anpr; print(torch.__version__, anpr.DEVICE, torch.cuda.is_available())"
-```
-
-PyTorch is resolved from PyPI by default. For a CPU-only or specific CUDA build, install PyTorch with uv's PyTorch index after syncing:
-
-```bash
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu      # CPU only
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130    # NVIDIA GPU (CUDA 13)
-```
-
-After replacing PyTorch manually, use `uv run --no-sync ...` (or activate `.venv`) so uv does not restore the PyPI build.
-
-If the GPU download stops with a timeout (the CUDA packages are large), run the same command again with a longer timeout: `UV_HTTP_TIMEOUT=900 uv pip install ...`. Packages already downloaded are kept in the cache.
-
-**Google Colab.** Colab does not use `pyproject.toml` here; keep using the flat [`requirements.txt`](requirements.txt) with `pip install -r requirements.txt`, or the `%pip install` cells already present in the notebooks.
-
-### Optional: the Azure reader
-
-The Azure AI Vision reader (`ocr="azure"`, and "Cloud (Azure)" in the web app settings, photos only) needs an Azure *Computer Vision* resource; the free F0 tier gives 5,000 calls per month. Copy [`.env.example`](.env.example) to `.env` and fill in the endpoint and key shown in the Azure portal under *Keys and Endpoint*. The `.env` file is ignored by git.
-
-### Use the module in Python
+### Use it in Python
 
 ```python
 import anpr
 
-anpr.load_models("models/plate_detector.pt", "models/crnn.pth", "models/yolo11s.pt",
-                 use_easyocr=False)                 # True to also load the EasyOCR baseline
-
-# a photo
+anpr.load_models("models/plate_detector.pt", "models/crnn.pth", "models/yolo11s.pt", use_easyocr=False)
 img, _ = anpr.load_image("photo.jpg")
-scene, vehicles, results = anpr.run_image(img, ocr="crnn")
+_, _, results = anpr.run_image(img, ocr="crnn")
 print(anpr.main_plate(results)["text"])          # 263 تونس 7597
-
-# a video
-out = anpr.run_video("clip.mp4", out_video="clip_annote.mp4", out_csv="clip.csv", stride=3)
-print([v["plate"] for v in out["vehicles"] if v["status"] == "acceptée"])
 ```
 
-### Hugging Face
-
-The two trained models are also on the Hugging Face Hub:
-[`Chakster/lapi-tunisie-plate-detector`](https://huggingface.co/Chakster/lapi-tunisie-plate-detector) (YOLO11n) and
-[`Chakster/lapi-tunisie-crnn`](https://huggingface.co/Chakster/lapi-tunisie-crnn) (CRNN).
-
-```python
-from huggingface_hub import hf_hub_download
-import anpr
-
-anpr.load_models(hf_hub_download("Chakster/lapi-tunisie-plate-detector", "plate_detector.pt"),
-                 hf_hub_download("Chakster/lapi-tunisie-crnn", "crnn.pth"), use_easyocr=False)
-```
+The trained models are also on Hugging Face: [`Chakster/lapi-tunisie-plate-detector`](https://huggingface.co/Chakster/lapi-tunisie-plate-detector) and [`Chakster/lapi-tunisie-crnn`](https://huggingface.co/Chakster/lapi-tunisie-crnn).
 
 ### Notebooks
 
-They run on Kaggle (T4 GPU), in the order of their number. On Kaggle, they keep their names without the number (for example `anpr-pipeline`), which is how they refer to each other. Their results are already saved in [`evaluation/`](evaluation/) and [`figures/`](figures/), so they do not need to be run again to use the project.
-
-To open them locally with the training dependencies: `uv sync --extra training`, then `uv run jupyter lab`.
+They ran on Kaggle (T4 GPU), in order; their results are already saved in [`evaluation/`](evaluation/) and [`figures/`](figures/).
 
 | Notebook | Content |
 |---|---|
-| [`01-anpr-data-exploration`](notebooks/01-anpr-data-exploration.ipynb) | exploration of the two datasets |
-| [`02-anpr-plate-detector-training`](notebooks/02-anpr-plate-detector-training.ipynb) | training and testing of the plate detector |
-| [`03-anpr-crnn-ocr-training`](notebooks/03-anpr-crnn-ocr-training.ipynb) | training of the CRNN |
-| [`04-anpr-pipeline`](notebooks/04-anpr-pipeline.ipynb) | assembly of the six steps, comparison with and without enhancement |
-| [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb) | full evaluation and failure analysis |
+| [`01-anpr-data-exploration`](notebooks/01-anpr-data-exploration.ipynb) | the two datasets |
+| [`02-anpr-plate-detector-training`](notebooks/02-anpr-plate-detector-training.ipynb) | plate detector training and test |
+| [`03-anpr-crnn-ocr-training`](notebooks/03-anpr-crnn-ocr-training.ipynb) | CRNN training |
+| [`04-anpr-pipeline`](notebooks/04-anpr-pipeline.ipynb) | the six steps assembled |
+| [`05-anpr-evaluation`](notebooks/05-anpr-evaluation.ipynb) | full evaluation and failures |
 
 ---
 
